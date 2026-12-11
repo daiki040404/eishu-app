@@ -1,0 +1,14 @@
+{
+  "name": "eishu-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "営収分析 iOSアプリ（Capacitor・バックグラウンドGPS記録つき）",
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2",
+    "@capacitor-community/background-geolocation": "^1.2.25"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

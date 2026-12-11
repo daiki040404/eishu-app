@@ -1,0 +1,64 @@
+workflows:
+  ios-eishu:
+    name: 営収分析 iOS (TestFlight)
+    instance_type: mac_mini_m1
+    max_build_duration: 60
+    integrations:
+      # Codemagicの「Teams/App settings → Integrations → App Store Connect」で
+      # 追加したAPIキーの名前をここに書く（下は例。実際の名前に変える）
+      app_store_connect: eishu_asc
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.daiki040404.eishu   # ★App Store Connectで登録したBundle IDに合わせる
+      vars:
+        BUNDLE_ID: "com.daiki040404.eishu"          # ★同上
+      node: 20
+      xcode: 15.4
+      cocoapods: default
+    scripts:
+      - name: Webファイルをwwwフォルダに配置
+        script: |
+          mkdir -p www
+          # ルート直下にindex.html / native-bridge.jsがある場合はwwwへ移動
+          [ -f index.html ] && mv -f index.html www/ || true
+          [ -f native-bridge.js ] && mv -f native-bridge.js www/ || true
+          echo "---- www ----"; ls -la www
+      - name: 依存をインストール
+        script: |
+          npm ci || npm install
+      - name: iOSプロジェクトを生成
+        script: |
+          npx cap add ios
+          npx cap sync ios
+      - name: 位置情報の権限をInfo.plistに追加
+        script: |
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Delete :NSLocationWhenInUseUsageDescription" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string '乗務中の走行ルートを記録するために位置情報を使います。'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :NSLocationAlwaysAndWhenInUseUsageDescription" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string '別アプリ使用中・画面ロック中でも走行ルートを記録するために、常に位置情報を使います。'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string location" "$PLIST"
+          echo "---- Info.plist ----"; cat "$PLIST"
+      - name: Bundle IDを設定
+        script: |
+          cd ios/App
+          sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = [^;]*;/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;/g" App.xcodeproj/project.pbxproj
+          cd ../..
+      - name: 署名プロファイルを取得
+        script: |
+          xcode-project use-profiles
+      - name: ビルド(IPA)
+        script: |
+          xcode-project build-ipa \
+            --project "ios/App/App.xcodeproj" \
+            --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

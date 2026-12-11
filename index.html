@@ -1,0 +1,2831 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>営収分析</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  color-scheme: dark;
+  --plane:#0d0d0d; --surface:#1a1a19; --surface2:#232322;
+  --ink:#ffffff; --ink2:#c3c2b7; --muted:#898781;
+  --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500;
+  --s5:#d55181; --s6:#008300; --s7:#9085e9; --s8:#e66767;
+  --good:#0ca30c; --seqlo:#184f95; --seqhi:#cde2fb;
+  --accent:#3987e5;
+}
+:root[data-theme="light"]{
+  color-scheme: light;
+  --plane:#f9f9f7; --surface:#fcfcfb; --surface2:#f1f0ec;
+  --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,0.10);
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100;
+  --s5:#e87ba4; --s6:#008300; --s7:#4a3aa7; --s8:#e34948;
+  --good:#006300; --seqlo:#104281; --seqhi:#cde2fb;
+  --accent:#2a78d6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--plane); color:var(--ink);
+  font-family: system-ui,-apple-system,"Segoe UI","Hiragino Kaku Gothic ProN",sans-serif;
+  font-size:15px; line-height:1.5;
+}
+header{
+  position:sticky; top:0; z-index:500;
+  background:var(--surface); border-bottom:1px solid var(--border);
+  padding:10px 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+}
+header h1{font-size:18px; margin:0; font-weight:700; letter-spacing:.02em}
+.sync-badge{font-size:12px; color:var(--muted); border:1px solid var(--border); border-radius:20px; padding:3px 10px}
+.spacer{flex:1}
+button{font-family:inherit; cursor:pointer}
+.icon-btn{background:var(--surface2); color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:13px}
+.icon-btn:hover{border-color:var(--accent)}
+nav.tabs{display:flex; gap:4px; padding:8px 14px 0; background:var(--surface); overflow-x:auto; border-bottom:1px solid var(--border); position:sticky; top:53px; z-index:490}
+nav.tabs button{
+  background:transparent; border:none; color:var(--ink2); font-size:14px;
+  padding:8px 14px; border-radius:8px 8px 0 0; white-space:nowrap; border-bottom:2px solid transparent;
+}
+nav.tabs button.active{color:var(--ink); border-bottom-color:var(--accent); font-weight:600}
+main{padding:16px; max-width:1100px; margin:0 auto}
+.view{display:none}
+.view.active{display:block}
+.card{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:16px}
+.card h2{font-size:15px; margin:0 0 12px; font-weight:600}
+.card h2 .sub{font-weight:400; color:var(--muted); font-size:12px; margin-left:6px}
+.filters{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px}
+.filters .grp{display:flex; gap:4px; align-items:center; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:4px}
+.filters label.chip{font-size:12px; color:var(--muted); padding:2px 6px}
+.seg{display:inline-flex; background:var(--surface2); border-radius:8px; padding:2px; gap:2px}
+.seg button{background:transparent; border:none; color:var(--ink2); font-size:13px; padding:5px 11px; border-radius:6px}
+.seg button.active{background:var(--accent); color:#fff; font-weight:600}
+/* 乗務日カレンダー */
+.cal-pop{position:absolute; top:100%; left:0; z-index:1200; margin-top:6px; width:286px;
+  background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px;
+  box-shadow:0 10px 32px rgba(0,0,0,.45)}
+.cal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px}
+.cal-head b{font-size:14px}
+.cal-nav{background:var(--surface2); border:1px solid var(--border); color:var(--ink); border-radius:7px; width:30px; height:30px; font-size:17px; line-height:1}
+.cal-dow{display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin-bottom:3px}
+.cal-dow span{text-align:center; font-size:11px; color:var(--muted)}
+.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:4px}
+.cal-cell{aspect-ratio:1; display:flex; align-items:center; justify-content:center; font-size:12.5px; border-radius:7px; user-select:none}
+.cal-cell.off{color:var(--muted); opacity:.5; cursor:default}      /* データ無し＝通常（グローバル乗務日フィルタは選択不可） */
+.cal-inline .cal-cell.off.pick{cursor:pointer}                     /* データタブの過去日カレンダーは空の日も選択可 */
+.cal-cell.work{background:var(--surface2); color:var(--ink); cursor:pointer; border:1px solid var(--accent); font-weight:700}  /* データ有り＝濃く強調 */
+.cal-cell.work:hover{border-color:var(--accent)}
+.cal-cell.sel{background:var(--accent); color:#fff; font-weight:700; border-color:var(--accent)}
+.cal-empty{visibility:hidden}
+.cal-foot{display:flex; align-items:center; gap:6px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border)}
+.cal-inline{max-width:320px; background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:12px}
+/* シーズン比較のアイテム（期間/シーズン）チップ */
+.cmp-chip{display:inline-flex; align-items:center; gap:3px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:2px 4px}
+.cmp-chip select,.cmp-chip input{font-size:12px; padding:2px 4px}
+.cmp-dot{width:10px; height:10px; border-radius:50%; display:inline-block; flex:none}
+.cmp-chip .cmpDel{background:none; border:none; color:var(--s8); cursor:pointer; font-size:14px; padding:0 2px}
+/* 比較グラフ（並び替え可） */
+.cmp-item{background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:10px}
+.cmp-item.dragging{opacity:.5; border-color:var(--accent)}
+.cmp-item-head{display:flex; align-items:center; gap:8px; margin-bottom:6px}
+.cmp-grip{cursor:grab; color:var(--muted); font-size:18px; line-height:1; padding:0 2px; touch-action:none; user-select:none}
+.cmp-grip:active{cursor:grabbing}
+/* 稼働時間（実車/空車/迎車/回送）の区間入力 */
+.run-tag{display:inline-block; min-width:40px; font-size:11px; padding:1px 7px; border-radius:6px; color:#fff; text-align:center; margin-right:4px}
+.run-tag.jitsu{background:var(--s1)} .run-tag.kuusha{background:var(--muted)} .run-tag.gei{background:var(--s3)} .run-tag.kaiso{background:var(--s4)}
+.run-iv{display:inline-flex; align-items:center; gap:2px; margin-right:8px; flex-wrap:wrap}
+.run-iv .rsel{padding:2px 4px; font-size:12px}
+.runDel{background:none; border:none; color:var(--s8); cursor:pointer; font-size:13px}
+/* 営業（乗車）を住所/地図で追加 */
+.eig-grid{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.eig-grid input,.eig-grid select{font-size:12px; padding:3px 5px}
+.eig-ac{position:relative}
+.eig-ac input.eaddr{min-width:200px}
+.ac-list{position:absolute; top:100%; left:0; right:0; z-index:40; background:var(--surface); border:1px solid var(--border); border-radius:8px; max-height:190px; overflow:auto; box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.ac-item{padding:6px 9px; font-size:12px; cursor:pointer; border-bottom:1px solid var(--border)}
+.ac-item:hover{background:var(--surface2)}
+/* 地図ピッカー・モーダル */
+.pick-modal{position:fixed; inset:0; z-index:3000; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center}
+.pick-box{background:var(--surface); border:1px solid var(--border); border-radius:14px; width:min(92vw,560px); padding:12px}
+.pick-box #pickMap{height:min(60vh,420px); border-radius:10px; overflow:hidden}
+.pick-head{display:flex; align-items:center; gap:8px; margin-bottom:8px}
+.pick-foot{display:flex; align-items:center; gap:8px; margin-top:8px}
+select,input[type=text],input[type=date],input[type=time],input[type=number],textarea{
+  font-family:inherit; font-size:14px; background:var(--surface2); color:var(--ink);
+  border:1px solid var(--border); border-radius:8px; padding:6px 8px;
+}
+textarea{width:100%; min-height:120px; resize:vertical; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px}
+.kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin-bottom:14px}
+.kpi{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px}
+.kpi .lab{font-size:12px; color:var(--muted); margin-bottom:4px}
+.kpi .val{font-size:22px; font-weight:700; font-variant-numeric:tabular-nums}
+.kpi .val small{font-size:13px; font-weight:500; color:var(--ink2)}
+table{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums}
+th,td{text-align:right; padding:7px 10px; border-bottom:1px solid var(--grid); font-size:13px}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--surface)}
+tr:hover td{background:var(--surface2)}
+.chart-wrap{position:relative; height:320px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.note{font-size:12px; color:var(--muted); margin-top:8px}
+#map{height:520px; border-radius:12px; border:1px solid var(--border); position:relative}
+#map.fs{position:fixed; inset:0; height:100vh; height:100dvh; width:100vw; z-index:9998; border-radius:0; border:none; margin:0}
+#mapCtl{position:absolute; right:12px; bottom:30px; z-index:1200; display:flex; flex-direction:column; gap:10px}
+#mapCtl button{width:46px; height:46px; border-radius:50%; background:var(--surface); color:var(--ink); border:1px solid var(--border); font-size:20px; box-shadow:0 2px 8px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; cursor:pointer}
+#mapCtl button.on{background:var(--accent); color:#fff; border-color:var(--accent)}
+.loc-ico .arr{color:var(--s8); font-size:22px; line-height:1; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; transition:transform .15s}
+.leaflet-container{background:var(--surface2)}
+.map-legend{font-size:12px; line-height:1.7; background:var(--surface); padding:8px 10px; border-radius:8px; border:1px solid var(--border)}
+.legend-bar{height:10px; border-radius:5px; background:linear-gradient(90deg,var(--seqhi),var(--seqlo)); margin:4px 0}
+.pill{display:inline-block; font-size:11px; padding:1px 7px; border-radius:20px; border:1px solid var(--border); color:var(--ink2); margin-left:4px}
+/* 乗車地タップのポップアップ。コンテナの--od-sc(縮小率)でfont-sizeを決めるので、
+   地図をズーム(update)しても縮小が消えず、全体がem基準で連動して小さくなる。 */
+.od-pop .leaflet-popup-content{margin:.55em .7em}
+.od-body{font-size:calc(13px * var(--od-sc,1)); line-height:1.45; color:var(--ink)}
+.od-body .od-h{font-size:1em; margin-bottom:.35em; padding-bottom:.25em; border-bottom:1px solid var(--border)}
+.od-body .muted{color:var(--ink2)}
+.od-line{font-size:.92em; padding:.2em 0; border-bottom:1px dashed var(--grid)}
+.od-t{color:var(--ink2)}
+.od-tag{display:inline-block; font-size:.82em; padding:0 .5em; border-radius:1em; border:1px solid var(--border); color:var(--ink2)}
+.od-tip{margin-top:.45em; font-size:.8em; color:var(--ink2)}
+.od-edit{padding:.3em 0; border-bottom:1px dashed var(--grid); display:flex; flex-direction:column; gap:.25em}
+.od-edit .od-sub{font-size:.85em; color:var(--ink2)}
+.od-body select,.od-body input,.od-body textarea{font-size:.9em; padding:.25em .35em; border-radius:.4em; border:1px solid var(--border); background:var(--surface); color:var(--ink); width:100%; box-sizing:border-box}
+.od-body textarea{resize:vertical; min-height:2.2em}
+.od-mgr{margin-top:.45em; padding-top:.1em}
+.od-mgr>summary{font-size:.82em; cursor:pointer; padding:.2em 0}
+.od-mgr-row{display:flex; gap:.3em; align-items:center; margin-top:.3em}
+.od-mgr-row input,.od-mgr-row select{flex:1; min-width:0}
+.od-body button{font-size:.86em; padding:.25em .55em; border-radius:.4em; border:1px solid var(--border); background:var(--surface2); color:var(--ink); cursor:pointer; white-space:nowrap; width:auto; flex:0 0 auto}
+.od-body button:hover{background:var(--accent); color:#fff; border-color:var(--accent)}
+/* 情報ラベル(降車地・日付・単価)。複数出るのでコンパクト＆縮小連動。地図コンテナの--od-scで拡縮 */
+.leaflet-tooltip.od-lab{font-size:calc(11px * var(--od-sc,1)); line-height:1.35; padding:.25em .5em;
+  background:rgba(20,20,20,.86); color:#fff; border:none; border-radius:.45em; box-shadow:0 1px 4px rgba(0,0,0,.4);
+  max-width:none; white-space:nowrap; opacity:.96}
+.leaflet-tooltip.od-lab::before{display:none}   /* 吹き出しの三角は消す(すっきり) */
+.od-lab-row{padding:.05em 0}
+.od-lab-row b{color:#ffd479}
+.od-lab-memo{display:block; white-space:normal; max-width:15em; opacity:.85; font-style:italic; margin-top:.1em}
+.season-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid var(--grid)}
+.season-row .name{font-weight:600; min-width:120px}
+.del{color:var(--s8); background:transparent; border:none; font-size:13px}
+.empty{padding:40px; text-align:center; color:var(--muted)}
+.ride-edit{display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:7px 6px; border-bottom:1px solid var(--grid)}
+.day-det{border:1px solid var(--border); border-radius:10px; padding:8px 12px; margin-bottom:8px; background:var(--surface)}
+.day-det summary{cursor:pointer; font-weight:600}
+.row{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end}
+.field{display:flex; flex-direction:column; gap:3px}
+.field label{font-size:12px; color:var(--muted)}
+code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size:12px}
+.gc-status{font-size:12px; color:var(--muted); margin-left:8px}
+/* ---- 今日のイベント ---- */
+.ev-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:7px 4px; border-bottom:1px solid var(--grid); font-size:13px}
+.ev-row .nm{font-weight:600; min-width:130px}
+.ev-badge{font-size:11px; padding:1px 8px; border-radius:20px; border:1px solid var(--border); color:var(--ink2); white-space:nowrap}
+.ev-badge.on{color:#fff; border-color:transparent; font-weight:600}
+.ev-badge.prep{background:var(--s4)} .ev-badge.in{background:var(--s3)} .ev-badge.out{background:var(--s2)}
+.leaflet-tooltip.ev-tip{background:var(--surface); color:var(--ink); border:1px solid var(--border);
+  border-radius:6px; padding:1px 7px; font-size:11px; font-weight:600; box-shadow:none}
+.leaflet-tooltip.ev-tip::before{display:none}
+/* 地図右上の色の説明オーバーレイ（全画面でも見える） */
+.map-cl{background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:7px 9px; box-shadow:0 2px 10px rgba(0,0,0,.45); font-size:11px; max-width:180px; line-height:1.3}
+.map-cl .cl-title{font-weight:700; margin-bottom:2px}
+.map-cl .cl-bar{height:9px; border-radius:5px; margin:3px 0; border:1px solid rgba(255,255,255,.3)}
+.map-cl .cl-ends{display:flex; justify-content:space-between; color:var(--muted); font-size:10px}
+.map-cl .cl-block+.cl-block{margin-top:7px; padding-top:6px; border-top:1px solid var(--border)}
+.ev-win{font-size:12px; color:var(--ink2)}
+.ride-num{display:flex; align-items:center; justify-content:center; width:22px; height:22px;
+  border-radius:50%; color:#fff; font-size:11px; font-weight:700; border:2px solid rgba(255,255,255,.8);
+  box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+/* 営業ルートの番号ピン。時間は番号の右に小さく出す（アンカーは番号中心なので絶対配置でズレさせない） */
+.ride-pin{position:relative; width:22px; height:22px}
+.ride-time{position:absolute; left:25px; top:50%; transform:translateY(-50%); white-space:nowrap;
+  font-size:11px; font-weight:600; line-height:1; padding:2px 5px; border-radius:4px;
+  background:rgba(20,20,20,.82); color:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+.leaflet-div-icon{background:transparent; border:none}
+.ev-win b{color:var(--ink)}
+@media(max-width:600px){ .chart-wrap{height:260px} #map{height:420px} main{padding:12px} }
+</style>
+<script src="native-bridge.js"></script>
+</head>
+<body>
+<header>
+  <h1>営収分析</h1>
+  <span class="sync-badge" id="syncBadge">同期: 接続中…</span>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="valuesBtn">123 数値OFF</button>
+  <button class="icon-btn" id="themeBtn">☾ / ☀</button>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="summary" class="active">サマリー</button>
+  <button data-tab="map">地図</button>
+  <button data-tab="data">データ</button>
+</nav>
+
+<main>
+  <!-- global filter -->
+  <div class="filters" id="globalFilters">
+    <div class="grp">
+      <label class="chip">配車</label>
+      <label class="small"><input type="checkbox" class="ftype" value="アプリ" checked> アプリ</label>
+      <label class="small"><input type="checkbox" class="ftype" value="無線" checked> 無線</label>
+      <label class="small"><input type="checkbox" class="ftype" value="流し" checked> 流し</label>
+    </div>
+    <div class="grp" id="grpSeason">
+      <label class="chip">シーズン</label>
+      <select id="fSeason"><option value="">全期間</option></select>
+    </div>
+    <div class="grp">
+      <label class="chip">天候</label>
+      <select id="fWeather"><option value="">全天候</option>
+        <option>晴れ</option><option>曇り</option><option>雨</option><option>雪</option></select>
+    </div>
+    <div class="grp">
+      <label class="chip">曜日</label>
+      <select id="fWday"><option value="">指定なし</option>
+        <option>月</option><option>火</option><option>水</option><option>木</option>
+        <option>金</option><option>土</option><option>日</option></select>
+    </div>
+    <div class="grp">
+      <label class="chip">出庫</label>
+      <select id="fShukkoFrom"></select><span class="muted small">〜</span><select id="fShukkoTo"></select><span class="muted small">時</span>
+    </div>
+    <div class="grp" id="grpPeriod">
+      <label class="chip">期間</label>
+      <input type="date" id="fFrom"><span class="muted small">〜</span><input type="date" id="fTo">
+      <button class="icon-btn" id="fClear" style="padding:3px 8px">×</button>
+    </div>
+    <div class="grp" id="grpCmp" style="position:relative">
+      <label class="chip">シーズン比較</label>
+      <span id="cmpList" style="display:inline-flex; gap:4px; flex-wrap:wrap; align-items:center"></span>
+      <button class="icon-btn" id="cmpAddBtn" style="padding:3px 9px">＋</button>
+      <button class="icon-btn" id="seaEditBtn" style="padding:3px 8px">編集</button>
+      <div id="cmpAddPop" class="cal-pop" style="display:none; width:auto; white-space:nowrap">
+        <div class="small muted" style="margin-bottom:6px">追加するものを選ぶ</div>
+        <button class="icon-btn" id="cmpAddSeason" style="margin-right:6px">シーズン</button>
+        <button class="icon-btn" id="cmpAddPeriod">期間</button>
+      </div>
+      <div id="seaPop" class="cal-pop" style="display:none; width:340px">
+        <div class="small muted" style="margin-bottom:6px">期間を選んで名前をつけて追加</div>
+        <div class="row" style="gap:6px; align-items:flex-end; flex-wrap:wrap">
+          <div class="field"><label class="small">名前</label><input type="text" id="seaPopName" placeholder="お盆" style="min-width:100px"></div>
+          <div class="field"><label class="small">開始</label><input type="date" id="seaPopStart"></div>
+          <div class="field"><label class="small">終了</label><input type="date" id="seaPopEnd"></div>
+          <button class="icon-btn" id="seaPopAdd">追加</button>
+        </div>
+        <div class="small muted" style="margin:10px 0 4px; padding-top:8px; border-top:1px solid var(--border)">登録済み（名前・期間を直す／削除）</div>
+        <div id="seaPopList"></div>
+      </div>
+    </div>
+    <div class="grp" id="grpCal" style="position:relative">
+      <label class="chip">乗務日</label>
+      <button class="icon-btn" id="calBtn" style="padding:4px 10px">📅 選択</button>
+      <span class="small muted" id="calInfo">全日</span>
+      <button class="icon-btn" id="calClear" style="padding:3px 7px; display:none">×</button>
+      <div id="calPop" class="cal-pop" style="display:none"></div>
+    </div>
+    <div class="seg" id="fOutlier">
+      <button data-o="all" class="active">全部</button>
+      <button data-o="exclude">外れ値除外</button>
+      <button data-o="only">外れ値のみ</button>
+    </div>
+    <span class="muted small" id="scopeInfo"></span>
+  </div>
+
+  <!-- SUMMARY -->
+  <section class="view active" id="view-summary">
+    <div class="kpis" id="sumKpis"></div>
+    <div class="card">
+      <h2>日別の推移 <span class="sub">1乗務あたりの平均（全期間＝日ごと）</span></h2>
+      <div class="filters">
+        <div class="seg" id="sumGroup">
+          <button data-g="all" class="active">全期間</button>
+          <button data-g="month">月度</button>
+          <button data-g="week">週</button>
+          <button data-g="hour">時間帯</button>
+        </div>
+        <div class="seg" id="sumMetric">
+          <button data-m="uriage" class="active">営収</button>
+          <button data-m="kaisu">乗車数</button>
+          <button data-m="jitsu">実車時間</button>
+          <button data-m="wage">実質時給</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="sumChart"></canvas></div>
+    </div>
+    <div class="card" id="sumCmpCard" style="display:none">
+      <h2>シーズン比較 <span class="sub" id="sumCmpSub"></span></h2>
+      <div class="chart-wrap" id="sumCmpTopWrap"><canvas id="sumCmpTop"></canvas></div>
+      <div id="sumCmpList" style="margin-top:14px"></div>
+    </div>
+    <div class="card">
+      <h2>メモ付きの営業 <span class="sub">外れ値・覚え書き（絞り込み反映）</span></h2>
+      <div id="sumMemoList"></div>
+    </div>
+  </section>
+
+
+
+  <!-- MAP -->
+  <section class="view" id="view-map">
+    <div class="card">
+      <h2>乗車地マップ <span class="sub">町丁目レベル・点＋ヒート</span></h2>
+      <div class="filters">
+        <div class="seg" id="mapMode">
+          <button data-m="tanka" class="active">乗降地と単価</button>
+          <button data-m="heat">乗車ヒート</button>
+          <button data-m="day">営業ルート</button>
+          <button data-m="nopick">乗せられない場所</button>
+        </div>
+        <div class="grp">
+          <label class="chip">時間</label>
+          <select id="mapHFrom"></select><span class="muted small">〜</span><select id="mapHTo"></select>
+        </div>
+        <div class="grp">
+          <label class="small" title="過去に乗せた場所を、今の時刻の前後30分だけ表示"><input type="checkbox" id="rtimeOn"> ⏰ 現在時刻±30分</label>
+          <button class="icon-btn" id="odClear" style="padding:3px 8px">選択クリア</button>
+        </div>
+        <div class="grp">
+          <label class="chip">客カテゴリ</label>
+          <select id="mapCat"><option value="">全て</option></select>
+          <button class="icon-btn" id="mapCatAdd" style="padding:3px 8px" title="新しいカテゴリを作る">＋</button>
+        </div>
+        <button class="icon-btn" id="locBtn">📍 現在地</button>
+        <button class="icon-btn" id="oriBtn">🧭 N固定</button>
+        <button class="icon-btn" id="fsBtn">⛶ 全画面</button>
+        <span style="position:relative; display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap">
+          <button class="icon-btn" id="shiftBtn" style="padding:3px 10px">▶ 乗務開始</button>
+          <button class="icon-btn" id="gpxBtn" style="padding:3px 8px" title="バックグラウンドGPSロガーのGPXを取り込む">GPX取込</button>
+          <input type="file" id="gpxInput" accept=".gpx,.xml,application/gpx+xml,application/octet-stream,text/xml,*/*" style="display:none">
+          <span class="small muted" id="shiftStat"></span>
+          <span id="shiftList" style="display:inline-flex; gap:4px; flex-wrap:wrap; align-items:center"></span>
+          <div id="shiftPop" class="cal-pop" style="display:none; width:260px"></div>
+        </span>
+        <span class="gc-status" id="gcStatus"></span>
+      </div>
+      <!-- 今日のイベント（営収とは別レイヤ） -->
+      <div class="filters" id="evFilters">
+        <div class="grp">
+          <label class="small"><input type="checkbox" id="evOn"> 🎪 今日のイベント</label>
+          <input type="date" id="evDate" style="padding:4px 6px">
+          <button class="icon-btn" id="evToday" style="padding:3px 8px">今日</button>
+        </div>
+        <div class="grp">
+          <label class="small"><input type="checkbox" id="evTimeOn"> ⏰ 時刻で絞る</label>
+          <div class="seg" id="evTimeMode">
+            <button data-t="now" class="active">現在時刻</button>
+            <button data-t="fix">時間指定</button>
+          </div>
+          <input type="time" id="evTime" style="padding:4px 6px">
+        </div>
+        <span class="muted small" id="evNowLab"></span>
+      </div>
+      <div class="kpis" id="mapDayKpi" style="display:none"></div>
+      <div id="evLegend" class="small" style="margin:4px 0"></div>
+      <div id="map"></div>
+      <div class="row" style="margin-top:10px; align-items:flex-start">
+        <div class="map-legend" id="mapLegend"></div>
+        <div class="note" style="flex:1; min-width:200px" id="mapHint">
+          「乗降地と単価」では乗せた場所を<b style="color:#2f6fd0">青</b>で色分け（薄い＝安い → 濃い＝高単価）。点をタップすると降車先(橙の点・線)・日付・単価が出て、もう一度タップでメモ・カテゴリ編集、さらにタップで消える。金のふちは外れ値。<br>
+          🏷「客カテゴリ」を選ぶと、その客だけを地図に表示（例: 台風客・電車遅延客・○○イベント終わり客）。カテゴリはデータタブの各乗車、または「＋」で新規作成。<br>
+          🎪イベントは<b style="color:#c62828">赤</b>で規模を色分け（薄い＝小さい → 濃い＝大きい）。少人数でもタクシー客が多そうなイベントも濃い赤。今の時間帯に需要があるイベントは白い太枠で強調。右上に色の説明を表示。
+        </div>
+      </div>
+      <div id="mapMemoList" style="margin-top:10px"></div>
+    </div>
+
+    <!-- イベント登録 -->
+    <div class="card">
+      <h2>🎪 今日のイベント <span class="sub" id="evCount"></span></h2>
+      <details id="evPaste">
+        <summary class="small muted" style="cursor:pointer">JSONを貼り付けて取り込む / 表示時間の設定</summary>
+        <p class="small muted" style="margin:8px 0 4px">イベント情報＋場所（住所か座標）をJSONで貼って「取り込む」。座標は住所から自動取得。</p>
+        <textarea id="evBox" placeholder='{"date":"2026-09-07","events":[{"name":"…","venue":"東京ドーム","address":"東京都文京区後楽1-3-61","open":"16:00","start":"18:00","end":"20:30"}]}'></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="icon-btn" id="evImport">取り込む</button>
+          <button class="icon-btn" id="evCopy">イベントをJSONでコピー(控え)</button>
+          <button class="icon-btn" id="evFmt">入力フォーマットを表示</button>
+          <button class="icon-btn" id="evRegc">座標を再取得</button>
+          <button class="icon-btn" id="evClearDay">この日を全消し</button>
+        </div>
+        <div id="evFmtBox" style="display:none; margin-top:10px"></div>
+        <div class="row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border)">
+          <div class="field"><label>準備・設営（開場の何分前〜何分前）</label>
+            <div class="row"><input type="number" id="opPrepA" style="width:80px"><span class="muted small">〜</span><input type="number" id="opPrepB" style="width:80px"></div></div>
+          <div class="field"><label>来場（開場の何分前〜開始の何分後）</label>
+            <div class="row"><input type="number" id="opInA" style="width:80px"><span class="muted small">〜</span><input type="number" id="opInB" style="width:80px"></div></div>
+          <div class="field"><label>終演・退場（終了の何分前〜何分後）</label>
+            <div class="row"><input type="number" id="opOutA" style="width:80px"><span class="muted small">〜</span><input type="number" id="opOutB" style="width:80px"></div></div>
+          <button class="icon-btn" id="opReset">初期値に戻す</button>
+        </div>
+        <p class="note">イベントごとに <code class="k">windows</code> を書けば、この設定より優先される。</p>
+      </details>
+      <div id="evList" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- DATA -->
+  <section class="view" id="view-data">
+    <div class="card">
+      <h2>日報データ取り込み</h2>
+      <p class="small muted">タブレットの営業履歴＋日報から作ったJSONを貼り付けて「取り込む」。同じ日付は上書き。</p>
+      <textarea id="pasteBox" placeholder='{"date":"2026-08-16", ... , "rides":[ ... ]}'></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="icon-btn" id="importBtn">取り込む</button>
+        <button class="icon-btn" id="copyBtn">全データをJSONでコピー</button>
+        <button class="icon-btn" id="aiPromptBtn">AI指示文をコピー</button>
+      </div>
+      <div id="aiPromptBox" style="display:none; margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>🎪 今日のイベント <span class="sub" id="evCountData"></span></h2>
+      <textarea id="evBoxData" placeholder='{"date":"2026-09-07","events":[{"name":"…","venue":"東京ドーム","address":"東京都文京区後楽1-3-61","open":"16:00","start":"18:00","end":"20:30"}]}'></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="icon-btn" id="evImportData">取り込む</button>
+        <button class="icon-btn" id="evAiCopyData">イベント収集の指示文をコピー</button>
+      </div>
+      <p class="small muted" style="margin-top:6px">今日の日付で登録（JSONに <code class="k">date</code> があればそれを優先）。座標は住所から自動取得。別チャットのAIに上の指示文を貼って、その日のイベントを集めてもらう。</p>
+      <div id="evAiBoxData" style="display:none; margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>過去の日報データ <span class="sub" id="dayCount"></span></h2>
+      <p class="small muted">カレンダーで日を選ぶと、その日のデータだけ下に出る。各項目をタップで修正できる。</p>
+      <div id="dataDayCal" class="cal-inline"></div>
+      <div class="row" style="gap:8px; margin:10px 0 4px; flex-wrap:wrap; align-items:center">
+        <button class="icon-btn" id="copySel">選択中をコピー</button>
+        <span class="small muted" style="margin-left:6px">期間</span>
+        <input type="date" id="copyFrom"><span class="muted small">〜</span><input type="date" id="copyTo">
+        <button class="icon-btn" id="copyRange">期間をコピー</button>
+        <button class="icon-btn" id="copyAll">全部コピー</button>
+      </div>
+      <p class="small muted" style="margin:0 0 4px">コピー時に「営業だけ / イベントも」を選べる。各日の「コピー」で1日ぶんだけコピーも可。</p>
+      <div id="dataDayList" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h2>過去のイベントデータ <span class="sub" id="evCount2"></span></h2>
+      <p class="small muted">カレンダーで日を選ぶと、その日のイベントだけ下に出る。名称・会場・住所・時刻・メモを修正／削除できる。</p>
+      <div id="dataEvCal" class="cal-inline"></div>
+      <div id="evListData" style="margin-top:12px"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 乗降地の地図ピッカー -->
+<div id="pickModal" class="pick-modal">
+  <div class="pick-box">
+    <div class="pick-head"><b id="pickTitle">地図で場所を選ぶ</b><span style="flex:1"></span><button class="icon-btn" id="pickClose">✕</button></div>
+    <div id="pickMap"></div>
+    <div class="pick-foot"><span class="small muted" id="pickAddr">地図をタップしてピンを置く（ドラッグで微調整）</span><span style="flex:1"></span><button class="icon-btn" id="pickOk">この場所にする</button></div>
+  </div>
+</div>
+
+<!-- コピー内容の選択 -->
+<div id="copyModal" class="pick-modal">
+  <div class="pick-box" style="width:min(90vw,340px)">
+    <div class="pick-head"><b>コピーする内容</b><span style="flex:1"></span><button class="icon-btn" id="copyCancel">✕</button></div>
+    <div class="small muted" id="copyModalInfo" style="margin-bottom:12px"></div>
+    <div class="row" style="gap:8px">
+      <button class="icon-btn" id="copyBiz" style="flex:1; padding:12px">営業</button>
+      <button class="icon-btn" id="copyBizEv" style="flex:1; padding:12px; border-color:var(--accent)">営業＋イベント</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   営収分析 — 単一ファイル版
+   データ: localStorage 'taxi_eigyo_v2'
+   クラウド同期: FIREBASE_CONFIG に設定を入れると有効化(下部参照)
+   ============================================================ */
+
+/* ---------- 初期データ(2026-08-15) ---------- */
+const SEED = [{
+  date:"2026-08-15", shukko:"13:07", weather:"晴れ", uriage:57500, handle:"13:32", kaisu:21, jissha:102, soukou:262,
+  rides:[
+    {type:"アプリ", on:"14:40", off:"14:46", from:"東京都世田谷区南烏山3丁目9-10", to:"東京都世田谷区北烏山2丁目3", pay:"交通系IC", fare:1600},
+    {type:"アプリ", on:"15:01", off:"15:43", from:"東京都杉並区高井戸東2丁目3", to:"東京都練馬区東大泉2丁目10", pay:"現金・その他", fare:5300},
+    {type:"アプリ", on:"15:58", off:"16:06", from:"東京都練馬区大泉学園町2丁目12", to:"東京都練馬区東大泉3丁目31-11", pay:"QRコード決済", fare:1300},
+    {type:"アプリ", on:"17:38", off:"18:01", from:"東京都練馬区谷原5丁目19-20", to:"東京都練馬区関町南4丁目14", pay:"GO Pay", fare:3600},
+    {type:"アプリ", on:"18:35", off:"19:00", from:"東京都練馬区上石神井南町8-10", to:"東京都西東京市下保谷5丁目10-16", pay:"GO Pay", fare:4000},
+    {type:"アプリ", on:"19:31", off:"19:43", from:"東京都練馬区高松4丁目26-10", to:"東京都練馬区豊玉北5丁目23-15", pay:"GO Pay", fare:2500},
+    {type:"アプリ", on:"19:49", off:"19:50", from:"東京都練馬区豊玉北4丁目27-13", to:"東京都練馬区豊玉北4丁目27-13", pay:"現金・その他", fare:1000},
+    {type:"アプリ", on:"20:03", off:"20:19", from:"東京都練馬区中村北1丁目21-3", to:"東京都練馬区光が丘2丁目6-1", pay:"QRコード決済", fare:2800},
+    {type:"アプリ", on:"20:23", off:"20:23", from:"東京都練馬区光が丘2丁目2", to:"東京都練馬区光が丘2丁目2", pay:"現金・その他", fare:1000},
+    {type:"アプリ", on:"21:20", off:"21:23", from:"東京都板橋区成増4丁目1-3", to:"東京都板橋区赤塚3丁目8-15", pay:"GO Pay", fare:1000},
+    {type:"流し", on:"21:37", off:"22:11", from:"東京都板橋区赤塚4丁目29-6", to:"東京都渋谷区恵比寿南2丁目2-2", pay:"QRコード決済", fare:11670, outlier:true, memo:"乗車:板橋区赤塚4丁目29-6 → 降車:渋谷区恵比寿南2丁目2-2 / おそらく夜職の人"},
+    {type:"アプリ", on:"22:25", off:"22:26", from:"東京都目黒区青葉台3丁目22-1", to:"東京都目黒区青葉台3丁目22-1", pay:"現金・その他", fare:1000},
+    {type:"アプリ", on:"1:29", off:"1:47", from:"東京都品川区東品川1丁目7", to:"東京都港区六本木6丁目2", pay:"GO Pay", fare:4000},
+    {type:"流し", on:"1:51", off:"1:59", from:"東京都港区西麻布1丁目12", to:"東京都渋谷区神泉町9", pay:"クレジットカードタッチ", fare:1700},
+    {type:"アプリ", on:"3:57", off:"3:58", from:"東京都江東区門前仲町1丁目19-13", to:"東京都江東区門前仲町1丁目19-13", pay:"現金・その他", fare:1000},
+    {type:"アプリ", on:"3:59", off:"4:00", from:"東京都江東区門前仲町1丁目19-13", to:"東京都江東区門前仲町1丁目19-13", pay:"現金・その他", fare:1000},
+    {type:"流し", on:"4:01", off:"4:07", from:"東京都江東区門前仲町1丁目20", to:"東京都江東区東陽5丁目2-10", pay:"現金・その他", fare:1200, outlier:true, memo:"江東区のイベント準備のための需要"},
+    {type:"流し", on:"4:30", off:"4:42", from:"東京都中央区日本橋浜町3丁目22-1", to:"東京都江東区東陽5丁目3", pay:"QRコード決済", fare:2400, outlier:true, memo:"江東区のイベント準備のための需要"},
+    {type:"アプリ", on:"5:02", off:"5:07", from:"東京都江東区南砂4丁目5-14", to:"東京都江東区木場3丁目16", pay:"GO Pay", fare:1600, outlier:true, memo:"江東区のイベント準備のための需要"},
+    {type:"アプリ", on:"5:43", off:"6:08", from:"東京都江戸川区清新町2丁目4-11", to:"東京都大田区羽田空港3丁目4", pay:"GO Pay", fare:9770},
+    {type:"アプリ", on:"6:32", off:"6:56", from:"東京都大田区南馬込4丁目34-14", to:"東京都大田区羽田空港2丁目6", pay:"GO Pay", fare:4700}
+  ]
+},{
+  date:"2026-08-13", shukko:"13:08", weather:"雨", uriage:64460, handle:"14:26", kaisu:27, jissha:111, soukou:242,
+  rides:[
+    {type:"アプリ", on:"15:25", off:"15:32", from:"東京都三鷹市牟礼5丁目13", to:"東京都三鷹市井の頭1丁目30-23", pay:"GO Pay", fare:1400},
+    {type:"流し", on:"15:44", off:"15:55", from:"東京都杉並区宮前5丁目15", to:"東京都杉並区高井戸東3丁目28-30", pay:"クレジットカードタッチ", fare:1900},
+    {type:"アプリ", on:"16:03", off:"16:19", from:"東京都杉並区高井戸東1丁目31-5", to:"東京都杉並区和田1丁目40", pay:"GO Pay", fare:2800},
+    {type:"流し", on:"16:32", off:"16:55", from:"東京都杉並区和田3丁目61-8", to:"東京都新宿区西新宿1丁目1", pay:"QRコード決済", fare:3600},
+    {type:"アプリ", on:"17:17", off:"17:27", from:"東京都豊島区南池袋1丁目28", to:"東京都豊島区東池袋3丁目1", pay:"GO Pay", fare:1500},
+    {type:"アプリ", on:"17:42", off:"17:51", from:"東京都豊島区上池袋4丁目9", to:"東京都豊島区南大塚2丁目8-1", pay:"クレジットカードタッチ", fare:1800},
+    {type:"アプリ", on:"17:57", off:"18:32", from:"東京都文京区大塚2丁目8-6", to:"東京都千代田区丸の内1丁目9", pay:"GO Pay", fare:5100},
+    {type:"アプリ", on:"19:36", off:"19:40", from:"東京都千代田区大手町1丁目7", to:"東京都中央区日本橋小伝馬町9-10", pay:"GO Pay", fare:1200},
+    {type:"アプリ", on:"19:53", off:"20:02", from:"東京都千代田区外神田1丁目11-3", to:"東京都台東区上野7丁目1", pay:"交通系IC", fare:1700},
+    {type:"流し", on:"20:05", off:"20:28", from:"東京都台東区上野7丁目1", to:"東京都北区西ケ原1丁目61", pay:"クレジットカードタッチ", fare:3200},
+    {type:"アプリ", on:"20:45", off:"20:50", from:"東京都豊島区巣鴨3丁目27", to:"東京都豊島区南大塚1丁目30-20", pay:"現金・その他", fare:1200},
+    {type:"流し", on:"21:03", off:"21:14", from:"東京都豊島区東池袋1丁目17", to:"東京都豊島区高田1丁目7-4", pay:"現金・その他", fare:1500},
+    {type:"アプリ", on:"21:23", off:"21:30", from:"東京都豊島区高田1丁目12-9", to:"東京都新宿区早稲田鶴巻町563", pay:"GO Pay", fare:1200},
+    {type:"アプリ", on:"22:14", off:"22:21", from:"東京都新宿区西早稲田1丁目3", to:"東京都新宿区大久保1丁目1", pay:"現金・その他", fare:2100},
+    {type:"流し", on:"22:37", off:"22:52", from:"東京都渋谷区神宮前1丁目4", to:"東京都世田谷区大原2丁目23", pay:"クレジットカードタッチ", fare:2900},
+    {type:"流し", on:"23:06", off:"23:14", from:"東京都世田谷区太子堂5丁目28-1", to:"東京都世田谷区北沢2丁目22-13", pay:"現金・その他", fare:1200},
+    {type:"流し", on:"23:15", off:"23:20", from:"東京都世田谷区北沢2丁目23-7", to:"東京都世田谷区大原1丁目31-10", pay:"GO Pay", fare:900},
+    {type:"流し", on:"23:38", off:"0:06", from:"東京都渋谷区恵比寿1丁目8", to:"東京都豊島区南池袋1丁目28", pay:"現金・その他", fare:5700},
+    {type:"流し", on:"0:29", off:"0:34", from:"東京都中野区東中野4丁目4", to:"東京都中野区中野1丁目30-16", pay:"クレジットカードタッチ", fare:1000},
+    {type:"流し", on:"0:43", off:"0:53", from:"東京都中野区中央2丁目1", to:"東京都杉並区和田1丁目43-3", pay:"QUICPay", fare:1800},
+    {type:"流し", on:"1:01", off:"1:11", from:"東京都中野区中野4丁目", to:"東京都豊島区南長崎6丁目15", pay:"QRコード決済", fare:2000},
+    {type:"流し", on:"2:25", off:"2:32", from:"東京都豊島区東池袋1丁目29", to:"東京都豊島区南大塚3丁目34-3", pay:"QRコード決済", fare:1100},
+    {type:"流し", on:"2:44", off:"2:52", from:"東京都豊島区南池袋1丁目18-1", to:"東京都新宿区高田馬場1丁目26", pay:"iD", fare:1500},
+    {type:"流し", on:"2:55", off:"3:05", from:"東京都新宿区高田馬場2丁目14-6", to:"東京都新宿区河田町3", pay:"QUICPay", fare:1900}
+  ]
+}];
+
+/* ---------- 保存 ---------- */
+const LS_KEY='taxi_eigyo_v2', LS_SEASON='taxi_seasons_v2', LS_GEO='taxi_geocache_v2',
+      LS_EVENT='taxi_events_v1', LS_EVOPT='taxi_evopt_v1', LS_CAT='taxi_cats_v1',
+      LS_TRACK='taxi_tracks_v1', LS_TRACK_ACT='taxi_track_active';
+let _fs=null, _uid=null, _pushT=null, _cloudRead=false, _lastPush=0;   // クラウド同期の状態(先に宣言してTDZ回避)
+let DB = load(LS_KEY, null);
+if(!DB){ DB = SEED; save(); }
+let SEASONS = load(LS_SEASON, [{name:"お盆シーズン", start:"2026-08-08", end:"2026-08-17", excludes:[]}]);
+SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; });   // 旧データに除外欄を補完
+let GEO = load(LS_GEO, {});
+const EVOPT_DEF={prepA:300, prepB:120, inA:90, inB:30, outA:15, outB:90};
+let EVENTS = load(LS_EVENT, []);
+let EVOPT = Object.assign({}, EVOPT_DEF, load(LS_EVOPT, {}));
+let CATS = load(LS_CAT, []);   // 客カテゴリのマスター（例: 台風客, 電車遅延客, ○○イベント終わり客）
+let TRACKS = load(LS_TRACK, {});   // GPS録跡 {出庫日: [{t,lat,lng,acc}, ...]}（端末ローカル保存）
+if(!Array.isArray(CATS)) CATS=[];
+syncCatsFromRides();           // 既存rideに付いてるcatも取り込む(自己修復)
+
+function load(k,def){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(DB)); pushCloud(); }
+function saveSeasons(){ localStorage.setItem(LS_SEASON, JSON.stringify(SEASONS)); }
+function saveGeo(){ localStorage.setItem(LS_GEO, JSON.stringify(GEO)); }
+function saveEvents(){ localStorage.setItem(LS_EVENT, JSON.stringify(EVENTS)); pushCloud(); }
+function saveEvOpt(){ localStorage.setItem(LS_EVOPT, JSON.stringify(EVOPT)); pushCloud(); }
+function saveCats(){ localStorage.setItem(LS_CAT, JSON.stringify(CATS)); pushCloud(); }
+/* rideに使われているcatをマスターに取り込む（他端末で作ったカテゴリも拾う） */
+function syncCatsFromRides(){
+  let changed=false;
+  (Array.isArray(DB)?DB:[]).forEach(d=>(d.rides||[]).forEach(r=>{
+    const c=(r.cat||'').trim();
+    if(c && !CATS.includes(c)){ CATS.push(c); changed=true; }
+  }));
+  return changed;
+}
+/* 新しいカテゴリを追加（重複はしない）。追加できたらtrue */
+function addCat(name){
+  name=(name||'').trim(); if(!name) return false;
+  if(CATS.includes(name)) return false;
+  CATS.push(name); saveCats(); return true;
+}
+/* カテゴリを削除。マスターから消し、付いている全rideの分類も外す */
+function deleteCat(name){
+  name=(name||'').trim(); if(!name) return;
+  CATS=CATS.filter(c=>c!==name);
+  (Array.isArray(DB)?DB:[]).forEach(d=>(d.rides||[]).forEach(r=>{ if(r.cat===name) delete r.cat; }));
+  saveCats(); save();
+  if(mapCatFilter===name) mapCatFilter='';
+}
+
+/* ---------- ユーティリティ ---------- */
+const WD=['日','月','火','水','木','金','土'];
+const SHIFT_HOURS=[13,14,15,16,17,18,19,20,21,22,23,0,1,2,3,4,5,6,7,8,9,10,11,12];
+function wdayOf(d){ const t=new Date(d+'T00:00:00'); return WD[t.getDay()]; }
+function toMin(hm){ if(!hm) return null; const p=String(hm).split(':'); return (+p[0])*60+(+p[1]); }
+function handleH(d){ const m=toMin(d.handle); return m? m/60 : 0; }
+function fmtYen(n){ return '¥'+Math.round(n).toLocaleString('ja-JP'); }
+function fmtMin(n){ n=Math.round(n); if(n<60) return n+'分'; return Math.floor(n/60)+'時間'+(n%60)+'分'; }
+function shukkoHour(d){ const m=toMin(d.shukko); return m==null? null : Math.floor(m/60); }
+function shortAddr(a){ return (a||'').replace(/^東京都/,''); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+/* カテゴリ用<option>群（未分類＋既存カテゴリ）。selはいま選択中の値 */
+function catOptions(sel){
+  return `<option value=""${!sel?' selected':''}>未分類</option>`+
+    CATS.map(c=>`<option${c===sel?' selected':''}>${esc(c)}</option>`).join('');
+}
+function renderMemoList(elId){
+  const el=document.getElementById(elId); if(!el) return;
+  const notes=scopedDays().filter(d=>d.note).sort((a,b)=>a.date<b.date?1:-1);
+  const rs=scopedRides().filter(r=>r.memo || r.outlier);
+  if(!rs.length && !notes.length){ el.innerHTML='<p class="muted small" style="margin:6px 0">該当する営業なし</p>'; return; }
+  let html='';
+  if(notes.length){
+    html+=`<div style="margin:2px 0 12px">`+
+      notes.map(d=>`<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line);text-align:left"><b>📝 ${d.date.slice(5)}(${wdayOf(d.date)})</b>${d.weather?' ・'+d.weather:''} — 営収${fmtYen(+d.uriage||0)}<br>${esc(d.note).replace(/\n/g,'<br>')}</div>`).join('')+
+      `</div>`;
+  }
+  if(rs.length){
+    html+=`<table><thead><tr><th>日付</th><th>時刻</th><th>種別</th><th>乗車地→降車地</th><th>料金</th><th>メモ</th></tr></thead><tbody>`+
+      rs.map(r=>`<tr><td>${r._date.slice(5)}(${r._wday})</td><td>${r.on}</td><td>${(r.type||'')}${r.outlier?' ⚠':''}</td><td class="small" style="text-align:left">${shortAddr(r.from)}→${shortAddr(r.to)}</td><td>${fmtYen(r.fare)}</td><td class="small" style="text-align:left">${esc(r.memo)}</td></tr>`).join('')+
+      `</tbody></table>`;
+  }
+  el.innerHTML=html;
+}
+
+/* 空転判定: 同時刻または1分で終わってる=実際は乗せてない */
+function durMin(r){ let a=toMin(r.on),b=toMin(r.off); if(a==null||b==null) return null; if(b<a)b+=1440; return b-a; }
+function isKuten(r){ const d=durMin(r); return d!=null && d<=1; }
+
+/* rideの実車分をシフト時刻ごとに配分。戻り: {hour:minutes} */
+function jitsuByHour(r){
+  let a=toMin(r.on), b=toMin(r.off);
+  if(a==null||b==null) return {};
+  if(b<a) b+=1440; // 日跨ぎの1乗車(基本発生しない)
+  const out={};
+  for(let m=a;m<b;m++){ const h=Math.floor(m/60)%24; out[h]=(out[h]||0)+1; }
+  return out;
+}
+function pickupHour(r){ const m=toMin(r.on); return m==null?null:Math.floor(m/60)%24; }
+
+/* ---------- フィルタ ---------- */
+const state={ types:new Set(['アプリ','無線','流し']), season:'', outlier:'all', weather:'', from:'', to:'', wday:'', dates:new Set(), shukkoFrom:'', shukkoTo:'' };
+let cmpList=[];   // シーズン比較の対象（無制限）。{type:'season',name} | {type:'period',start,end}
+const CMP_COLORS=['--s1','--s2','--s3','--s4','--s5','--s7','--s8','--s6','--s3','--s4'];
+/* 出庫時間の絞り込み（指定時間帯に出庫した日だけ。空欄＝指定なし） */
+function shukkoOK(d){
+  const sf=state.shukkoFrom, st=state.shukkoTo;
+  if(sf===''&&st==='') return true;
+  const sh=shukkoHour(d); if(sh==null) return false;
+  const a=sf===''?0:+sf, b=st===''?23:+st;
+  return a<=b ? (sh>=a&&sh<=b) : (sh>=a||sh<=b);   // a>bは日跨ぎ範囲
+}
+function outlierOK(r){
+  if(state.outlier==='exclude') return !r.outlier;
+  if(state.outlier==='only') return !!r.outlier;
+  return true;
+}
+/* 集計に入れる乗車か(種別・空転・外れ値モード) ※空転判定は呼び出し側 */
+function typeOK(r){ return state.types.has(r.type||'流し'); }
+function seasonRanges(name){ return SEASONS.filter(s=>s.name===name); }
+function dayInSeason(date,name){
+  if(!name) return true;
+  return SEASONS.some(s=> s.name===name && date>=s.start && date<=s.end
+    && !(s.excludes||[]).some(x=> date>=x.start && date<=x.end));   // 除外期間は入らない
+}
+function scopedDays(){
+  return DB.filter(d=> dayInSeason(d.date, state.season)
+    && (!state.weather || (d.weather||'')===state.weather)
+    && (!state.wday || wdayOf(d.date)===state.wday)
+    && shukkoOK(d)                                       // 出庫時間
+    && (!state.dates.size || state.dates.has(d.date))   // 乗務日カレンダーで選んだ日
+    && (!state.from || d.date>=state.from)
+    && (!state.to   || d.date<=state.to)
+  ).sort((a,b)=>a.date<b.date?-1:1);
+}
+function scopedRides(){
+  const out=[];
+  scopedDays().forEach(d=> (d.rides||[]).forEach(r=>{
+    if(!typeOK(r)) return;
+    if(isKuten(r)) return;               // 空転は除外
+    if(!outlierOK(r)) return;            // 外れ値モード
+    out.push(Object.assign({_date:d.date,_wday:wdayOf(d.date),_ref:r}, r)); // _ref=元のDBオブジェクト(地図上の編集を保存するため)
+  }));
+  return out;
+}
+function scopedKuten(){
+  let n=0,f=0;
+  scopedDays().forEach(d=>(d.rides||[]).forEach(r=>{ if(typeOK(r) && outlierOK(r) && isKuten(r)){ n++; f+=(+r.fare||0);} }));
+  return {n,f};
+}
+
+/* ---------- 集計 ---------- */
+function hourlyAgg(){
+  const fare={},count={},jitsu={};
+  SHIFT_HOURS.forEach(h=>{fare[h]=0;count[h]=0;jitsu[h]=0;});
+  scopedRides().forEach(r=>{
+    const ph=pickupHour(r);
+    if(ph!=null){ fare[ph]+=(+r.fare||0); count[ph]+=1; }
+    const jb=jitsuByHour(r);
+    for(const h in jb) jitsu[h]=(jitsu[h]||0)+jb[h];
+  });
+  return {fare,count,jitsu};
+}
+function dayMetrics(days){
+  let uriage=0,kaisu=0,hh=0,fare=0,jitsu=0,rc=0,kn=0,kf=0,js=0,sk=0;
+  days.forEach(d=>{
+    uriage+=(+d.uriage||0); kaisu+=(+d.kaisu||0); hh+=handleH(d);
+    js+=(+d.jissha||0); sk+=(+d.soukou||0);
+    (d.rides||[]).forEach(r=>{
+      if(!typeOK(r) || !outlierOK(r)) return;
+      if(isKuten(r)){ kn++; kf+=(+r.fare||0); return; }   // 空転は別枠
+      fare+=(+r.fare||0); rc+=1;
+      const jb=jitsuByHour(r); for(const h in jb) jitsu+=jb[h];
+    });
+  });
+  return {uriage,kaisu,hh,fare,jitsu,rc,kutenN:kn,kutenFare:kf,jissha:js,soukou:sk,
+    wage: hh? uriage*0.9*0.52/hh:0, tanka: rc? fare/rc:0, jisRt: sk? js/sk*100:0};  // 実質時給=営収×0.9(税)×0.52(歩合)÷ハンドル時間
+}
+/* 月度（出庫日16日〜翌月15日／締め月＝終わりの月で命名）。8/16〜9/15 = 9月度 */
+function fiscalMonth(dateStr){
+  const p=String(dateStr).split('-').map(Number); let y=p[0], m=p[1]; const day=p[2];
+  if(day>=16){ m+=1; if(m>12){ m=1; y+=1; } }   // 16日以降は翌月度
+  return { y, m, key:`${y}-${String(m).padStart(2,'0')}`, label:`${y}/${m}月度` };
+}
+/* 指標の値を出す。avg=1乗務平均か。rate/wage/tankaは元々が比率なので合計/平均で変えない */
+function metricValue(m, n, metric, avg){
+  n=n||1;
+  if(metric==='uriage') return Math.round(avg? m.uriage/n : m.uriage);
+  if(metric==='count')  return avg? +(m.rc/n).toFixed(1) : m.rc;
+  if(metric==='jitsu')  return Math.round(avg? m.jitsu/n : m.jitsu);   // 分
+  if(metric==='rate')   return Math.round(m.jisRt*10)/10;
+  if(metric==='wage')   return Math.round(m.wage);
+  if(metric==='tanka')  return Math.round(m.tanka);
+  return 0;
+}
+function metricUnit(metric){ return (metric==='uriage'||metric==='wage'||metric==='tanka')?'yen':(metric==='jitsu'?'min':(metric==='rate'?'pct':'kai')); }
+function metricNameJP(metric){ return {uriage:'営収',count:'乗車数',jitsu:'実車時間',rate:'実車率',wage:'実質時給',tanka:'客単価'}[metric]||metric; }
+function fmtMetric(v, metric){ const u=metricUnit(metric); return u==='yen'?fmtYen(v):u==='min'?fmtMin(v):u==='pct'?(v+'%'):(v+'回'); }
+
+/* ---------- Chart.js 共通 ---------- */
+const CSS=getComputedStyle(document.documentElement);
+function cv(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+let showValues=false;
+if(window.Chart){
+  Chart.defaults.font.family='system-ui,-apple-system,"Segoe UI",sans-serif';
+  // グラフ上に数値を直接表示するプラグイン(トグルON時のみ・棒グラフ対象)
+  Chart.register({
+    id:'valueLabels',
+    afterDatasetsDraw(chart){
+      if(!showValues || !['bar','line'].includes(chart.config.type)) return;
+      const isLine=chart.config.type==='line';
+      const ctx=chart.ctx; ctx.save();
+      ctx.font='600 10px system-ui,sans-serif'; ctx.textAlign='center';
+      chart.data.datasets.forEach((ds,di)=>{
+        const meta=chart.getDatasetMeta(di); if(meta.hidden) return;
+        // 折れ線は系列色で（重なっても見分けられるように）
+        ctx.fillStyle= isLine ? (ds.borderColor||cv('--ink')) : cv('--ink');
+        meta.data.forEach((el,i)=>{
+          const v=ds.data[i]; if(v==null||v===0) return;
+          const pos=el.tooltipPosition();
+          ctx.fillText(Number(v).toLocaleString('ja-JP'), pos.x, pos.y-6);
+        });
+      });
+      ctx.restore();
+    }
+  });
+}
+let charts={};
+function makeChart(id,cfg){
+  if(!window.Chart) return;
+  if(charts[id]) charts[id].destroy();
+  const ax=cv('--muted'), grid=cv('--grid');
+  cfg.options=cfg.options||{};
+  cfg.options.responsive=true; cfg.options.maintainAspectRatio=false;
+  cfg.options.plugins=cfg.options.plugins||{};
+  cfg.options.plugins.legend=cfg.options.plugins.legend||{labels:{color:cv('--ink2')}};
+  cfg.options.scales=cfg.options.scales||{};
+  ['x','y'].forEach(k=>{ cfg.options.scales[k]=Object.assign({ticks:{color:ax},grid:{color:grid}}, cfg.options.scales[k]||{}); });
+  charts[id]=new Chart(document.getElementById(id), cfg);
+  return charts[id];
+}
+
+/* ---------- サマリー ---------- */
+let sumMetric='uriage', sumAgg='total', sumGroup='all';
+/* 週（月曜始まり・月〜日） */
+function weekKey(dateStr){
+  const d=new Date(dateStr+'T00:00:00');
+  const off=(d.getDay()+6)%7;                           // 月=0 … 日=6
+  const mon=new Date(d); mon.setDate(d.getDate()-off);
+  const sun=new Date(mon); sun.setDate(mon.getDate()+6);
+  const p=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
+  const f=x=>`${x.getMonth()+1}/${x.getDate()}`;
+  return { key:p(mon), label:`${f(mon)}〜${f(sun)}` };
+}
+/* グループ（複数日）の1乗務あたり平均。実質時給・実車率は比率そのまま */
+function groupMetricAvg(gdays, metric){
+  const m=dayMetrics(gdays), n=gdays.length||1;
+  return metricValue(m, n, metric==='kaisu'?'count':metric, true);
+}
+function renderSummary(){
+  const _om=state.outlier; state.outlier='all';         // サマリーは外れ値も含め常に全部表示
+  const days=scopedDays();
+  const m=dayMetrics(days);
+  const nd=days.length||1;
+  const avg=sumAgg==='avg';
+  const kp=document.getElementById('sumKpis');
+  kp.innerHTML=[
+    [avg?'1乗務平均営収':'営収合計', fmtYen(avg? m.uriage/nd : m.uriage)],
+    [avg?'乗車数(平均)':'乗車数', (avg? (m.rc/nd).toFixed(1) : m.rc)+' 回'],
+    [avg?'実車時間(平均)':'実車時間', fmtMin(avg? m.jitsu/nd : m.jitsu)],
+    ['実質時給', fmtYen(m.wage)+'<small>/h</small>'],
+    ['客単価', fmtYen(m.tanka)],
+    ['実車率', (m.jisRt?m.jisRt.toFixed(1):'-')+'<small>%</small>'],
+    ['空転', (avg? (m.kutenN/nd).toFixed(1) : m.kutenN)+'回 <small>'+fmtYen(avg? m.kutenFare/nd : m.kutenFare)+'</small>'],
+    ['対象日数', days.length+' 日']
+  ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val">${v}</div></div>`).join('');
+
+  // 日別の推移：全期間(日ごと)／月度／週 でグループ化し、各グループの1乗務あたり平均を表示
+  const s=sumSeriesForDays(days);
+  makeChart('sumChart',{ type:'bar',
+    data:{labels:s.labels, datasets:[{label:metricLabel(sumMetric)+'（1乗務平均）', data:s.data, backgroundColor:cv('--s1'), borderRadius:4, maxBarThickness:46}]},
+    options:{plugins:{legend:{display:false}}}
+  });
+  renderMemoList('sumMemoList');
+  renderSumCompare();                 // シーズン比較（2つ選択時のみ）
+  state.outlier=_om;
+}
+/* 日別の推移の系列（全期間＝日ごと／月度／週／時間帯、1乗務平均）を指定日配列から作る */
+function sumSeriesForDays(days){
+  if(sumGroup==='hour'){            // 時間帯別（1乗務あたり平均）
+    const agg=hourlyAggDays(days); const nd=days.length||1;
+    const data=SHIFT_HOURS.map(h=>{
+      if(sumMetric==='uriage') return Math.round((agg.fare[h]||0)/nd);
+      if(sumMetric==='kaisu')  return +((agg.count[h]||0)/nd).toFixed(1);
+      if(sumMetric==='jitsu')  return Math.round((agg.jitsu[h]||0)/nd);
+      if(sumMetric==='wage')   return Math.round((agg.fare[h]||0)*0.9*0.52/nd);   // その時間帯の実質収入
+      return 0;
+    });
+    return { labels:SHIFT_HOURS.map(h=>h+'時'), data };
+  }
+  if(sumGroup==='all'){
+    return { labels:days.map(d=>d.date.slice(5)+'('+wdayOf(d.date)+')'), data:days.map(d=>groupMetricAvg([d], sumMetric)) };
+  }
+  const groups=new Map();
+  days.forEach(d=>{ let k,label;
+    if(sumGroup==='month'){ const fm=fiscalMonth(d.date); k=fm.key; label=fm.label; }
+    else { const wk=weekKey(d.date); k=wk.key; label=wk.label; }
+    if(!groups.has(k)) groups.set(k,{label,days:[]}); groups.get(k).days.push(d); });
+  const arr=[...groups.entries()].sort((a,b)=>a[0]<b[0]?-1:1).map(e=>e[1]);
+  return { labels:arr.map(g=>g.label), data:arr.map(g=>groupMetricAvg(g.days, sumMetric)) };
+}
+/* シーズン比較アイテム → {label, days}（天候・曜日・出庫の条件も反映）。未設定はnull */
+function cmpItemDays(it){
+  if(!it) return null;
+  if(it.type==='season'){ if(!it.name) return null;
+    return { label:it.name, days:DB.filter(d=>dayInSeason(d.date,it.name)&&cmpCondDay(d)).sort((a,b)=>a.date<b.date?-1:1) }; }
+  if(!it.start||!it.end) return null;
+  return { label:`${it.start.slice(5)}〜${it.end.slice(5)}`, days:DB.filter(d=>d.date>=it.start&&d.date<=it.end&&cmpCondDay(d)).sort((a,b)=>a.date<b.date?-1:1) };
+}
+/* 設定済みの比較アイテムを色つきで解決（cmpListの並び順＝色・表示順） */
+function cmpItemsResolved(){
+  const out=[];
+  cmpList.forEach((it,i)=>{ const r=cmpItemDays(it); if(r) out.push({label:r.label, days:r.days, color:CMP_COLORS[i%CMP_COLORS.length], idx:i}); });
+  return out;
+}
+/* 比較の個別グラフ（並び替え可）をコンテナに描く */
+function buildCmpIndividual(containerId, items, seriesFn, rateMax){
+  const box=document.getElementById(containerId); if(!box) return;
+  box.innerHTML=items.map((it,i)=>`<div class="cmp-item" data-idx="${it.idx}">
+      <div class="cmp-item-head"><span class="cmp-grip" draggable="true" title="つかんで並び替え（スマホは長押し）">⠿</span>
+        <span class="cmp-dot" style="background:${cv(it.color)}"></span>
+        <b>${esc(it.label)}</b> <span class="muted small">${it.days.length}日</span></div>
+      <div class="chart-wrap" style="height:210px"><canvas id="${containerId}_c${i}"></canvas></div>
+    </div>`).join('');
+  items.forEach((it,i)=>{ const s=seriesFn(it.days);
+    makeChart(`${containerId}_c${i}`,{ type:'bar', data:{labels:s.labels, datasets:[{label:it.label, data:s.data, backgroundColor:cv(it.color), borderRadius:4, maxBarThickness:46}]},
+      options:{scales:{y:rateMax?{max:100}:{}}, plugins:{legend:{display:false}}} }); });
+  enableReorder(box);
+}
+/* サマリー：上に重ね棒、下に各シーズンの日別推移（並び替え可） */
+function renderSumCompare(){
+  const card=document.getElementById('sumCmpCard'); if(!card) return;
+  const items=cmpItemsResolved();
+  if(!items.length){ card.style.display='none'; return; }
+  card.style.display='';
+  document.getElementById('sumCmpSub').textContent=`${metricLabel(sumMetric)}・1乗務平均（${items.length}件）`;
+  const top=document.getElementById('sumCmpTopWrap');
+  if(items.length>=2){ top.style.display='';
+    const mk=sumMetric==='kaisu'?'count':sumMetric;
+    makeChart('sumCmpTop',{ type:'bar',
+      data:{labels:items.map(it=>`${it.label}(${it.days.length}日)`), datasets:[{label:metricLabel(sumMetric), data:items.map(it=>metricValue(dayMetrics(it.days), it.days.length, mk, true)), backgroundColor:items.map(it=>cv(it.color)), borderRadius:4, maxBarThickness:60}]},
+      options:{plugins:{legend:{display:false}}} });
+  } else top.style.display='none';
+  buildCmpIndividual('sumCmpList', items, sumSeriesForDays, false);
+}
+function metricLabel(m){ return {uriage:'営収',kaisu:'乗車数',jitsu:'実車時間(分)',wage:'実質時給(¥/h)',fare:'売上(料金)',count:'営業回数',tanka:'客単価',rate:'実車率(%)'}[m]||m; }
+
+/* ---------- 時間別 ---------- */
+let hrMetric='fare', hrView='chart', hrAgg='total';
+function renderHourly(){
+  const agg=hourlyAgg();
+  const days=scopedDays(), m=dayMetrics(days);
+  document.getElementById('hrKpis').innerHTML=[
+    ['乗車数', m.rc+' 回'],
+    ['売上(料金)', fmtYen(m.fare)],
+    ['客単価', fmtYen(m.tanka)],
+    ['実車時間', fmtMin(m.jitsu)],
+    ['実質時給', fmtYen(m.wage)+'<small>/h</small>'],
+    ['空転', m.kutenN+'回 <small>'+fmtYen(m.kutenFare)+'</small>']
+  ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val">${v}</div></div>`).join('');
+
+  const nd=scopedDays().length||1;
+  const f= hrAgg==='avg'? nd : 1;
+  const labels=SHIFT_HOURS.map(h=>h+'時');
+  const data=SHIFT_HOURS.map(h=>{
+    if(hrMetric==='fare') return Math.round((agg.fare[h]||0)/f);
+    if(hrMetric==='count') return hrAgg==='avg'? +((agg.count[h]||0)/nd).toFixed(1) : Math.round(agg.count[h]||0);
+    if(hrMetric==='jitsu') return Math.round((agg.jitsu[h]||0)/f);
+    if(hrMetric==='rate') return Math.min(100, Math.round((agg.jitsu[h]||0)/(nd*60)*100)); // その時間の実車割合(対象日平均)
+  });
+  const cw=document.getElementById('hrChartWrap'), tw=document.getElementById('hrTableWrap');
+  if(hrView==='chart'){ cw.style.display=''; tw.style.display='none';
+    makeChart('hrChart',{ type:'bar',
+      data:{labels, datasets:[{label:metricLabel(hrMetric), data, backgroundColor:cv('--s1'), borderRadius:4, maxBarThickness:26}]},
+      options:{scales:{y:hrMetric==='rate'?{max:100}:{}}, plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=> hrMetric==='fare'?fmtYen(c.parsed.y): hrMetric==='jitsu'? c.parsed.y+'分': hrMetric==='rate'? c.parsed.y+'%': c.parsed.y+'回'}}}}
+    });
+  } else { cw.style.display='none'; tw.style.display='';
+    const hd=hrAgg==='avg'?'（1乗務平均）':'';
+    let rows=SHIFT_HOURS.map(h=>{ const c=agg.count[h]||0; if(!c && !(agg.fare[h])&&!(agg.jitsu[h])) return '';
+      const rt=Math.min(100,Math.round((agg.jitsu[h]||0)/(nd*60)*100));
+      const cShow= hrAgg==='avg'? (c/nd).toFixed(1) : c;
+      return `<tr><td>${h}時</td><td>${fmtYen((agg.fare[h]||0)/f)}</td><td>${cShow}</td><td>${Math.round((agg.jitsu[h]||0)/f)}分</td><td>${rt}%</td><td>${c?fmtYen((agg.fare[h]||0)/c):'-'}</td></tr>`; }).join('');
+    tw.innerHTML=`<table><thead><tr><th>時間帯</th><th>売上${hd}</th><th>回数${hd}</th><th>実車${hd}</th><th>実車率</th><th>客単価</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  renderHrCompare();                  // シーズン比較（2つ選択時のみ）
+}
+/* 指定日配列からの時間帯集計・系列（時間別タブのシーズン比較用） */
+function hourlyAggDays(days){
+  const fare={},count={},jitsu={}; SHIFT_HOURS.forEach(h=>{fare[h]=0;count[h]=0;jitsu[h]=0;});
+  days.forEach(d=>(d.rides||[]).forEach(r=>{
+    if(!typeOK(r)||!outlierOK(r)||isKuten(r)) return;
+    const ph=pickupHour(r); if(ph!=null){ fare[ph]+=(+r.fare||0); count[ph]+=1; }
+    const jb=jitsuByHour(r); for(const h in jb) jitsu[h]=(jitsu[h]||0)+jb[h];
+  }));
+  return {fare,count,jitsu};
+}
+function hrSeriesForDays(days){
+  const agg=hourlyAggDays(days); const nd=days.length||1; const f=hrAgg==='avg'?nd:1;
+  return SHIFT_HOURS.map(h=>{
+    if(hrMetric==='fare') return Math.round((agg.fare[h]||0)/f);
+    if(hrMetric==='count') return hrAgg==='avg'? +((agg.count[h]||0)/nd).toFixed(1):Math.round(agg.count[h]||0);
+    if(hrMetric==='jitsu') return Math.round((agg.jitsu[h]||0)/f);
+    if(hrMetric==='rate') return Math.min(100, Math.round((agg.jitsu[h]||0)/(nd*60)*100));
+  });
+}
+/* 時間別：上に重ね折れ線、下に各シーズンの時間帯グラフ（並び替え可） */
+function renderHrCompare(){
+  const card=document.getElementById('hrCmpCard'); if(!card) return;
+  const items=cmpItemsResolved();
+  if(!items.length){ card.style.display='none'; return; }
+  card.style.display='';
+  document.getElementById('hrCmpSub').textContent=`${metricLabel(hrMetric)}${hrAgg==='avg'?'・1乗務平均':''}（${items.length}件）`;
+  const labels=SHIFT_HOURS.map(h=>h+'時');
+  const top=document.getElementById('hrCmpTopWrap');
+  if(items.length>=2){ top.style.display='';
+    makeChart('hrCmpTop',{ type:'line',
+      data:{labels, datasets:items.map(it=>({label:it.label, data:hrSeriesForDays(it.days), borderColor:cv(it.color), backgroundColor:'transparent', tension:.3, borderWidth:2, pointRadius:2}))},
+      options:{scales:{y:hrMetric==='rate'?{max:100}:{}}, plugins:{legend:{labels:{color:cv('--ink2')}}}} });
+  } else top.style.display='none';
+  buildCmpIndividual('hrCmpList', items, days=>({labels, data:hrSeriesForDays(days)}), hrMetric==='rate');
+}
+
+/* ---------- シーズン比較 ---------- */
+/* シーズン比較で効かせる条件（天候・曜日・出庫時間）。配車/外れ値は集計側で反映 */
+function cmpCondDay(d){
+  return (!state.weather || (d.weather||'')===state.weather)
+    && (!state.wday || wdayOf(d.date)===state.wday)
+    && shukkoOK(d);
+}
+/* シーズンの追加・編集ポップアップ（条件バーの「＋シーズン」） */
+function renderSeaList(){
+  const box=document.getElementById('seaPopList'); if(!box) return;
+  if(!SEASONS.length){ box.innerHTML='<p class="small muted">まだシーズンが無い</p>'; return; }
+  box.innerHTML=SEASONS.map((s,i)=>`<div class="row" style="align-items:center; gap:4px; margin:5px 0; flex-wrap:wrap">
+    <input type="text" class="snm" data-i="${i}" value="${esc(s.name)}" style="min-width:84px">
+    <input type="date" class="sst" data-i="${i}" value="${esc(s.start)}">
+    <span class="muted small">〜</span>
+    <input type="date" class="sen" data-i="${i}" value="${esc(s.end)}">
+    <button class="icon-btn sdel" data-i="${i}" style="padding:2px 7px; color:var(--s8)">削除</button>
+  </div>`).join('');
+  const after=()=>{ saveSeasons(); refreshSeasonSelectors(); renderSeaList(); renderCurrent(); };
+  box.querySelectorAll('.snm').forEach(el=>el.onchange=()=>{ SEASONS[+el.dataset.i].name=el.value.trim()||'(無名)'; after(); });
+  box.querySelectorAll('.sst').forEach(el=>el.onchange=()=>{ SEASONS[+el.dataset.i].start=el.value; after(); });
+  box.querySelectorAll('.sen').forEach(el=>el.onchange=()=>{ SEASONS[+el.dataset.i].end=el.value; after(); });
+  box.querySelectorAll('.sdel').forEach(b=>b.onclick=()=>{ if(confirm((SEASONS[+b.dataset.i].name||'このシーズン')+' を削除?')){ SEASONS.splice(+b.dataset.i,1); after(); } });
+}
+/* 条件バーのシーズン比較アイテム（期間／シーズン・無制限）を描く */
+function renderCmpList(){
+  const box=document.getElementById('cmpList'); if(!box) return;
+  const names=[...new Set(SEASONS.map(s=>s.name))];
+  box.innerHTML=cmpList.map((it,i)=>{
+    const dot=`<i class="cmp-dot" style="background:${cv(CMP_COLORS[i%CMP_COLORS.length])}"></i>`;
+    if(it.type==='season'){
+      const opts='<option value="">シーズン選択</option>'+names.map(n=>`<option ${it.name===n?'selected':''}>${esc(n)}</option>`).join('');
+      return `<span class="cmp-chip">${dot}<select class="cmpSeasonSel" data-i="${i}">${opts}</select><button class="cmpDel" data-i="${i}">×</button></span>`;
+    }
+    return `<span class="cmp-chip">${dot}<input type="date" class="cmpPs" data-i="${i}" value="${esc(it.start||'')}"><span class="muted small">〜</span><input type="date" class="cmpPe" data-i="${i}" value="${esc(it.end||'')}"><button class="cmpDel" data-i="${i}">×</button></span>`;
+  }).join('');
+  box.querySelectorAll('.cmpSeasonSel').forEach(s=>s.onchange=()=>{ cmpList[+s.dataset.i].name=s.value; renderCurrent(); });
+  box.querySelectorAll('.cmpPs').forEach(s=>s.onchange=()=>{ cmpList[+s.dataset.i].start=s.value; renderCurrent(); });
+  box.querySelectorAll('.cmpPe').forEach(s=>s.onchange=()=>{ cmpList[+s.dataset.i].end=s.value; renderCurrent(); });
+  box.querySelectorAll('.cmpDel').forEach(b=>b.onclick=()=>{ cmpList.splice(+b.dataset.i,1); renderCmpList(); renderCurrent(); });
+}
+/* 比較グラフの並び替え（PC=ドラッグ / スマホ=長押し） */
+function getDragAfter(box,y){
+  const els=[...box.querySelectorAll('.cmp-item:not(.dragging)')];
+  let best={off:-Infinity,el:null};
+  els.forEach(el=>{ const r=el.getBoundingClientRect(); const off=y-r.top-r.height/2; if(off<0&&off>best.off) best={off,el}; });
+  return best.el;
+}
+function applyCmpOrder(box){ const order=[...box.querySelectorAll('.cmp-item')].map(el=>+el.dataset.idx);
+  cmpList=order.map(i=>cmpList[i]); renderCmpList(); renderCurrent(); }
+function enableReorder(box){
+  box.ondragover=e=>{ e.preventDefault(); const d=box.querySelector('.dragging'); if(!d) return;
+    const after=getDragAfter(box,e.clientY); if(after==null) box.appendChild(d); else box.insertBefore(d,after); };
+  box.querySelectorAll('.cmp-grip').forEach(grip=>{
+    const el=grip.closest('.cmp-item');
+    // PC：グリップをドラッグ
+    grip.addEventListener('dragstart',()=>{ el.classList.add('dragging'); });
+    grip.addEventListener('dragend',()=>{ el.classList.remove('dragging'); applyCmpOrder(box); });
+  });
+  // スマホ：グリップを長押し→ドラッグ
+  box.querySelectorAll('.cmp-grip').forEach(grip=>{
+    const el=grip.closest('.cmp-item'); let timer=null, dragging=false;
+    grip.addEventListener('touchstart',()=>{ timer=setTimeout(()=>{ dragging=true; el.classList.add('dragging'); if(navigator.vibrate)navigator.vibrate(30); },350); },{passive:true});
+    grip.addEventListener('touchmove',e=>{ if(!dragging){ clearTimeout(timer); return; } e.preventDefault();
+      const y=e.touches[0].clientY; const after=getDragAfter(box,y); if(after==null) box.appendChild(el); else box.insertBefore(el,after); },{passive:false});
+    const end=()=>{ clearTimeout(timer); if(dragging){ dragging=false; el.classList.remove('dragging'); applyCmpOrder(box); } };
+    grip.addEventListener('touchend',end); grip.addEventListener('touchcancel',end);
+  });
+}
+
+/* ---------- 地図 ---------- */
+let map, layerGroup, heatLayer, mapMode='tanka';
+/* 乗車地の点を料金(単価)で色分け：青のグラデ（薄い＝安い → 濃い＝高い） */
+function fareColor(f){
+  f=+f||0;
+  if(f>=12000) return '#0a2a66';   // 濃紺（高単価）
+  if(f>=9000)  return '#13489e';
+  if(f>=6000)  return '#2f6fd0';
+  if(f>=3000)  return '#5fa0e8';
+  return '#b7d7f5';                 // 薄い青（3千未満）
+}
+const FARE_LEGEND='<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px">'+
+  [['#b7d7f5','〜3千'],['#5fa0e8','3〜6千'],['#2f6fd0','6〜9千'],['#13489e','9〜12千'],['#0a2a66','12千〜']]
+   .map(([c,l])=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:11px;height:11px;border-radius:50%;background:${c};border:1px solid rgba(255,255,255,.5);display:inline-block"></i>${l}</span>`).join('')+'</div>';
+/* 乗車地タップの3状態サイクル: 0=乗車地のみ / 1=降車地・日付・単価(情報。複数同時に出せる) / 2=メモ・カテゴリ編集(1つだけ)
+   odState[key]=0/1/2, odLayer[key]=OD線レイヤ(状態≥1), odLabel[key]=情報ラベル(状態1),
+   odAgg[key]=集計オブジェクト, odEditKey=編集中の1つ, odEditPopup=編集ポップアップ(1つ) */
+let odState={}, odLayer={}, odLabel={}, odAgg={}, odEditKey=null, odEditAgg=null, odEditPopup=null;
+function initMap(){
+  if(map || !window.L) return;
+  const canRotate = typeof L.Map!=='undefined' && typeof L.Map.prototype.setBearing==='function';
+  const opts={scrollWheelZoom:true};
+  if(canRotate){ opts.rotate=true; opts.rotateControl=false; opts.touchRotate=false; opts.shiftKeyRotate=false; opts.bearing=0; }
+  map=L.map('map',opts).setView([35.70,139.65],11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+  layerGroup=L.layerGroup().addTo(map);
+  map.getContainer().style.setProperty('--od-sc', popupScale().toFixed(3));
+  map.on('zoomend', ()=>{ applyMapScale(); });   // 縮小に合わせて情報ラベル・編集ポップアップも縮める
+  // 地図の上に浮くボタン(全画面でも使える): 向き / 現在地 / 全画面
+  try{
+    const ctl=document.createElement('div'); ctl.id='mapCtl';
+    ctl.innerHTML='<button class="ori" title="向き">🧭</button><button class="loc" title="現在地">📍</button><button class="fs" title="全画面">⛶</button>';
+    map.getContainer().appendChild(ctl);
+    if(L.DomEvent) L.DomEvent.disableClickPropagation(ctl);
+    ctl.querySelector('.ori').onclick=toggleOrient;
+    ctl.querySelector('.loc').onclick=()=>doLocate(true);
+    ctl.querySelector('.fs').onclick=toggleFullscreen;
+    updateMapCtl();
+  }catch(e){}
+}
+function roundKey(lat,lng){ return lat.toFixed(3)+','+lng.toFixed(3); } // ~100m格子
+let mapCatFilter='';   // '' = 全カテゴリ
+/* 2つの分(0-1439)の円環距離(日跨ぎ対応) */
+function circMinDiff(a,b){ let d=Math.abs(a-b)%1440; return Math.min(d,1440-d); }
+function mapRides(){
+  const hF=+document.getElementById('mapHFrom').value;
+  const hT=+document.getElementById('mapHTo').value;
+  // 現在時刻±30分フィルタ（イベントとは別。今の時刻の前後30分に乗せた分だけ）
+  const rtOn=document.getElementById('rtimeOn') && document.getElementById('rtimeOn').checked;
+  const rtMin=rtOn? nowMin() : null;
+  return scopedRides().filter(r=>{   // 曜日は共通フィルタ(scopedRides)で反映済み
+    if(mapCatFilter && (r.cat||'')!==mapCatFilter) return false;   // 客カテゴリ絞り込み
+    if(rtOn){
+      const pm=toMin(r.on); if(pm==null || rtMin==null) return false;
+      return circMinDiff(pm, rtMin)<=30;      // 前後30分
+    }
+    const ph=pickupHour(r); if(ph==null) return false;
+    // 0〜23で範囲指定。hF<=hTなら通常、hF>hTなら日をまたぐ範囲(例 22〜2時)
+    return (hF<=hT)? (ph>=hF && ph<=hT) : (ph>=hF || ph<=hT);
+  });
+}
+/* 地図のカテゴリ絞り込みプルダウンを、いまのCATSで作り直す */
+function refreshCatFilter(){
+  const sel=document.getElementById('mapCat'); if(!sel) return;
+  const cur=mapCatFilter;
+  sel.innerHTML='<option value="">全て</option>'+CATS.map(c=>`<option${c===cur?' selected':''}>${esc(c)}</option>`).join('');
+  if(cur && !CATS.includes(cur)){ mapCatFilter=''; sel.value=''; }
+}
+function renderMap(){
+  initMap(); if(!map) return; layerGroup.clearLayers();
+  document.getElementById('mapDayKpi').style.display='none';
+  closeAllOD();  // モード/条件変更でOD選択リセット
+  if(heatLayer){ map.removeLayer(heatLayer); heatLayer=null; }
+  const rides=mapRides().filter(r=> r.fromLat!=null);
+  const legend=document.getElementById('mapLegend');
+
+  if(mapMode==='tanka'){
+    // 乗せた場所を料金(単価)で色分けした点。タップで降車先・メモ編集（cycleOD）
+    rides.forEach(r=>{
+      const col=fareColor(r.fare);
+      const a={lat:r.fromLat, lng:r.fromLng, fare:(+r.fare||0), n:1, rides:[r]};
+      const mk=L.circleMarker([r.fromLat,r.fromLng],{radius:7,
+        color: r.outlier?'#f0b000':'#ffffff', opacity:r.outlier?.95:.6,
+        fillColor:col, fillOpacity:.9, weight:r.outlier?2.6:1});
+      mk.on('click',()=>cycleOD(a));   // 1回目=降車地+金額 / 2回目=メモ・カテゴリ編集 / 3回目=最初に戻る
+      mk.addTo(layerGroup);
+    });
+    legend.innerHTML='<b>乗降地と単価</b><br><span class="muted small">乗せた場所を料金で色分け。タップ：1回目＝降車地・日付・単価、2回目＝メモ・カテゴリ編集、3回目＝消す。</span>'+FARE_LEGEND;
+  }
+  else if(mapMode==='heat'){
+    const pts=rides.map(r=>[r.fromLat,r.fromLng,1]);
+    if(window.L && L.heatLayer && pts.length){ heatLayer=L.heatLayer(pts,{radius:25,blur:18,maxZoom:15}).addTo(map); }
+    else rides.forEach(r=> L.circleMarker([r.fromLat,r.fromLng],{radius:6,color:cv('--s1'),fillOpacity:.5,weight:1}).addTo(layerGroup));
+    legend.innerHTML='<b>乗車ヒート</b><div class="legend-bar"></div><span class="muted small">乗車の多さ。薄い＝少ない / 濃い＝よく拾える。</span>';
+  }
+  else if(mapMode==='day'){ renderDayMode(); }
+  else if(mapMode==='nopick'){ renderNoPick(); }
+  if(mapCatFilter && mapMode!=='day' && mapMode!=='nopick'){   // カテゴリ絞り込み中はバッジと件数を先頭に出す
+    legend.innerHTML=`<div style="margin-bottom:6px"><span class="pill">🏷 ${esc(mapCatFilter)}</span> <span class="muted small">この客だけ ${rides.length}件 表示中</span></div>`+legend.innerHTML;
+  }
+  // 外れ値・メモ付きマーカー(⚠)。乗車地と同じ仕組み：タップ1回目=降車地・日付・単価、2回目=編集、3回目=消す
+  // tankaは乗車地の丸がその役割を持つので二重表示しない
+  if(mapMode!=='day' && mapMode!=='tanka' && mapMode!=='nopick'){
+    mapRides().filter(r=> r.fromLat!=null && (r.outlier||r.memo)).forEach(r=>{
+      const a={lat:r.fromLat, lng:r.fromLng, fare:(+r.fare||0), n:1, rides:[r]};   // 1件だけの集計
+      const mk=L.circleMarker([r.fromLat,r.fromLng],{radius:9,color:cv('--s4'),fillColor:cv('--s4'),fillOpacity:.9,weight:2});
+      mk.on('click',()=>cycleOD(a));
+      mk.addTo(layerGroup);
+    });
+    renderMemoList('mapMemoList');
+  }
+  else if(mapMode==='tanka'){ renderMemoList('mapMemoList'); }
+  renderEvents();          // イベントは営収とは別レイヤで重ねる
+  if(recOn) updateRecLine();   // 乗務記録中のルートを重ねる
+}
+
+/* ---------- 日別×イベント（その日の営収・乗降とイベントを一緒に見る） ---------- */
+function mapDay(){ return document.getElementById('evDate').value || todayStr(); }
+/* 一勤務(13時→翌12時)の並びに直した分。12時より前＝翌日側 */
+function shiftMin(m){ if(m==null) return null; const x=((m%1440)+1440)%1440; return x<720? x+1440 : x; }
+function daySelAbs(dateStr){                       // 「時刻で絞る」の時刻を勤務の並びに直す
+  const mo=evMoment(); const dd=dayDiff(mo.date, dateStr);
+  return dd===0 ? shiftMin(mo.min) : dd*1440 + mo.min;
+}
+function dayRides(dateStr){
+  const d=DB.find(x=>x.date===dateStr); if(!d) return [];
+  return (d.rides||[]).filter(r=> typeOK(r) && !isKuten(r))
+    .map(r=>Object.assign({_date:d.date}, r))
+    .sort((a,b)=> shiftMin(toMin(a.on)) - shiftMin(toMin(b.on)));
+}
+function renderDayMode(){
+  const legend=document.getElementById('mapLegend');
+  const kpi=document.getElementById('mapDayKpi');
+  const selDates=[...state.dates].sort();                 // 上の「乗務日」カレンダーで選んだ日を使う
+  const date=selDates.length? selDates[selDates.length-1] : '';   // 複数選択時は最新の1日
+  // 日付が未選択のときは何も描かず、案内だけ出す（選んで初めて表示）
+  if(!date){
+    kpi.style.display='none';
+    legend.innerHTML='<b>営業ルート</b><br><span class="muted small">上の「乗務日」カレンダーで日を選ぶと、その日の営業ルート（乗せた順番）を表示します。</span>';
+    const ml=document.getElementById('mapMemoList'); if(ml) ml.innerHTML='';
+    return;
+  }
+  const multiNote = selDates.length>1 ? `<br><span class="muted small">複数選択中：最新日 ${date} を表示</span>` : '';
+  const day=DB.find(x=>x.date===date), rides=dayRides(date);
+  const track=shiftObj(date);
+  const hasTrack = track && track.points && track.points.length>=2;
+  let routeDrawn=false;
+  if(hasTrack){
+    const ref=track.startT;
+    const winS = (day&&day.shukko)? hmToEpochForShift(day.shukko, ref) : track.startT;   // 出庫
+    const winE = (day&&day.kiko)  ? hmToEpochForShift(day.kiko, ref)   : track.endT;     // 帰庫
+    routeDrawn = drawStateRoute(track, buildStateIntervals(day, ref), winS, winE) > 0;   // 出庫〜帰庫のルートを状態で色分け
+  }
+  rides.forEach((r,i)=>{
+    if(r.fromLat==null) return;
+    const col = r.outlier? cv('--s4') : cv('--s1');
+    L.marker([r.fromLat,r.fromLng],{zIndexOffset:100, icon:L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11],
+      html:`<div class="ride-pin"><span class="ride-num" style="background:${col}">${i+1}</span><span class="ride-time">${r.on||''}</span></div>`})})
+      .bindPopup(`<b>${i+1}. ${r.on}〜${r.off} ${r.type||''}${r.outlier?' ⚠':''}</b><br>${esc(r.from)}<br>→ ${esc(r.to)}<br>${fmtYen(r.fare)}${r.cat?'<br>🏷 '+esc(r.cat):''}${r.memo?'<br><i>'+esc(r.memo)+'</i>':''}`)
+      .addTo(layerGroup);
+    if(r.toLat!=null){
+      if(!routeDrawn) L.polyline([[r.fromLat,r.fromLng],[r.toLat,r.toLng]],{color:cv('--s2'),weight:2,opacity:.55}).addTo(layerGroup);  // 録跡が描けない/無い日は従来の直線
+      L.circleMarker([r.toLat,r.toLng],{radius:5,color:cv('--s2'),fillColor:cv('--s2'),fillOpacity:.8,weight:1})
+        .bindPopup(`${i+1}. 降車 ${r.off||''}<br>${esc(r.to)}<br>${fmtYen(r.fare)}`).addTo(layerGroup);
+    }
+  });
+  // その日のKPI（イベントとは関連付けない）
+  kpi.style.display='';
+  if(!day){ kpi.innerHTML=`<div class="kpi"><div class="lab">${date}</div><div class="val" style="font-size:15px">営収データなし</div></div>`; }
+  else{
+    const m=dayMetrics([day]);
+    kpi.innerHTML=[
+      [date+'('+wdayOf(date)+')'+(day.weather?' '+day.weather:''), fmtYen(+day.uriage||0)],
+      ['乗車数', rides.length+' 回'],
+      ['実車時間', fmtMin(m.jitsu)],
+      ['実車率', (m.jisRt?m.jisRt.toFixed(1):'-')+'<small>%</small>'],
+      ['客単価', fmtYen(m.tanka)]
+    ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val" style="font-size:18px">${v}</div></div>`).join('');
+  }
+  if(routeDrawn){
+    legend.innerHTML='<b>営業ルート</b>'+multiNote+'<br><span class="muted small">GPS録跡を状態で色分け（番号＝乗せた順 / 橙点＝降車）。</span>'+routeLegendHTML();
+  } else {
+    legend.innerHTML='<b>営業ルート</b>'+multiNote+'<br><span class="muted small">乗車地→降車地を直線でつないで表示（青＝乗車 / 橙＝降車、⚠は外れ値）。乗務記録(GPS)があれば走行ルートを色分け表示。</span>';
+  }
+  renderDayTimeline(date, rides);
+}
+/* 状態の色・名前 */
+const STATE_COL={jitsu:'--s1', kuusha:'--muted', gei:'--s3', kaiso:'--s4', unknown:'--s5'};
+const STATE_JP ={jitsu:'実車', kuusha:'空車', gei:'迎車', kaiso:'回送', unknown:'不明'};
+function routeLegendHTML(){
+  return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px">'+
+    ['jitsu','kuusha','gei','kaiso','unknown'].map(k=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:4px;border-radius:2px;background:${cv(STATE_COL[k])};display:inline-block"></i>${STATE_JP[k]}</span>`).join('')+'</div>';
+}
+/* HH:MM を、その乗務（基準時刻refMs）に合うエポック時刻へ。日跨ぎは翌日扱い */
+function hmToEpochForShift(hm, refMs){ if(!hm) return null; const ref=new Date(refMs); const p=String(hm).split(':');
+  let d=new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), +p[0], +p[1], 0).getTime();
+  if(d < refMs-2*3600000) d+=86400000; return d; }
+/* 乗車(on〜off)＝実車、runの各状態 → 時刻区間リスト */
+function buildStateIntervals(day, refMs){
+  const iv=[];
+  ((day&&day.rides)||[]).forEach(r=>{ const s=hmToEpochForShift(r.on,refMs), e=hmToEpochForShift(r.off,refMs); if(s!=null&&e!=null&&e>=s) iv.push({state:'jitsu',s,e}); });
+  const run=(day&&day.run)||{};
+  ['kuusha','gei','kaiso','jitsu'].forEach(k=>(run[k]||[]).forEach(a=>{ const s=hmToEpochForShift(a[0],refMs), e=hmToEpochForShift(a[1],refMs); if(s!=null&&e!=null&&e>=s) iv.push({state:k,s,e}); }));
+  return iv;
+}
+function stateAt(ms, iv){ for(const x of iv){ if(ms>=x.s && ms<=x.e) return x.state; } return 'unknown'; }
+/* 乗せられない場所：空車・迎車で走ったルートを線で表示（絞り込んだ日のGPS録跡を重ねる） */
+const NOPICK_COL={kuusha:'--muted', gei:'--s3'};
+function drawNoPick(track, iv, winS, winE){
+  const pts=track.points, s0=(winS!=null?winS:track.startT), e0=(winE!=null?winE:track.endT); let cur=null;
+  const addSeg=seg=>{ if(seg.latlngs.length>=2 && NOPICK_COL[seg.state]) L.polyline(seg.latlngs,{color:cv(NOPICK_COL[seg.state]), weight:4, opacity:.35}).addTo(layerGroup); };
+  for(let i=0;i<pts.length;i++){ if(pts[i].t<s0-1000||pts[i].t>e0+1000) continue;
+    const st=stateAt(pts[i].t, iv);
+    if(!cur||cur.state!==st){ if(cur) addSeg(cur); cur={state:st, latlngs: cur?[cur.latlngs[cur.latlngs.length-1]]:[]}; }
+    cur.latlngs.push([pts[i].lat, pts[i].lng]); }
+  if(cur) addSeg(cur);
+}
+function renderNoPick(){
+  const legend=document.getElementById('mapLegend');
+  const kpi=document.getElementById('mapDayKpi'); if(kpi) kpi.style.display='none';
+  const ml=document.getElementById('mapMemoList'); if(ml) ml.innerHTML='';
+  const days=scopedDays(); let n=0;
+  days.forEach(d=>{ const track=shiftObj(d.date); if(!track||!track.points||track.points.length<2) return;
+    const ref=track.startT;
+    const winS=(d.shukko)?hmToEpochForShift(d.shukko,ref):track.startT;
+    const winE=(d.kiko)  ?hmToEpochForShift(d.kiko,ref)  :track.endT;
+    drawNoPick(track, buildStateIntervals(d, ref), winS, winE); n++; });
+  const sw=k=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:4px;border-radius:2px;background:${cv(NOPICK_COL[k])};display:inline-block"></i>${STATE_JP[k]}</span>`;
+  legend.innerHTML='<b>乗せられない場所</b><br><span class="muted small">'+(n?`空車・迎車で走ったルート（録跡 ${n}日分）。線が濃い＝よく通る＝拾いにくい。`:'この絞り込みに、GPS録跡のある日がまだ無い。')+'</span>'+
+    (n?`<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px">${sw('kuusha')}${sw('gei')}</div>`:'');
+}
+/* GPS録跡を状態ごとに色を変えて線で描く（出庫〜帰庫の窓で絞る） */
+function drawStateRoute(track, iv, winS, winE){
+  const pts=track.points;
+  let s0=(winS!=null?winS:track.startT), e0=(winE!=null?winE:track.endT);
+  // 窓に点がほぼ無ければ録跡全体で描く（出庫/帰庫のズレで線が消えないように）
+  if(pts.filter(p=>p.t>=s0-1000 && p.t<=e0+1000).length<2){ s0=track.startT; e0=track.endT; }
+  let cur=null, count=0;
+  const addSeg=seg=>{ if(seg.latlngs.length>=2){ L.polyline(seg.latlngs,{color:cv(STATE_COL[seg.state]||'--s5'), weight:5, opacity:.85}).addTo(layerGroup); count++; } };
+  for(let i=0;i<pts.length;i++){
+    if(pts[i].t<s0-1000 || pts[i].t>e0+1000) continue;
+    const st=stateAt(pts[i].t, iv);
+    if(!cur || cur.state!==st){ if(cur) addSeg(cur); cur={state:st, latlngs: cur? [cur.latlngs[cur.latlngs.length-1]] : []}; }
+    cur.latlngs.push([pts[i].lat, pts[i].lng]);
+  }
+  if(cur) addSeg(cur);
+  return count;   // 描いた線の本数（0なら直線フォールバックに使う）
+}
+/* 出庫(13時)をまたぐ時間帯は勤務の頭に寄せて並べる */
+function evSortT(w){ const a=shiftMin(w.from), b=shiftMin(w.to); return b<a? 780 : a; }
+/* その日の営業を時刻順に並べた表（イベントとは関連付けない） */
+function renderDayTimeline(date, rides){
+  const el=document.getElementById('mapMemoList'); if(!el) return;
+  if(!rides.length){ el.innerHTML='<p class="muted small" style="margin:6px 0">この日の営業データが無い。</p>'; return; }
+  const rows=rides.map((r,i)=>({t:shiftMin(toMin(r.on)), html:
+    `<td>${r.on}</td><td>${i+1}</td><td style="text-align:left">${shortAddr(r.from)} → ${shortAddr(r.to)}</td>`+
+    `<td>${fmtYen(r.fare)}</td><td class="small" style="text-align:left">${(r.type||'')}${r.outlier?' ⚠':''}${r.cat?' 🏷'+esc(r.cat):''} ${esc(r.memo)}</td>`}));
+  rows.sort((a,b)=>a.t-b.t);
+  el.innerHTML=`<h2 style="font-size:14px;margin:14px 0 8px">${date}(${wdayOf(date)}) の営業ルート <span class="sub muted small">乗せた順</span></h2>`+
+    `<table><thead><tr><th>時刻</th><th>#</th><th>乗車地 → 降車地</th><th>料金</th><th>種別・メモ</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr>${r.html}</tr>`).join('')+`</tbody></table>`;
+}
+/* Leafletのオーバーレイ(ポップアップ/ツールチップ)をDOMごと確実に消す */
+function removeOverlay(o){
+  if(!o) return;
+  try{ map&&map.removeLayer(o); }catch(e){}
+  try{ o.remove(); }catch(e){}
+  try{ const c=o.getElement&&o.getElement(); if(c&&c.parentNode) c.parentNode.removeChild(c); }catch(e){}
+}
+/* すべてのOD表示(線・降車点・情報ラベル・編集ポップアップ)を消して最初の状態に戻す */
+function closeAllOD(){
+  Object.keys(odLayer).forEach(k=>{ try{ map&&map.removeLayer(odLayer[k]); }catch(e){} });
+  Object.keys(odLabel).forEach(k=>{ removeOverlay(odLabel[k]); });
+  odLayer={}; odLabel={}; odState={}; odAgg={};
+  closeEdit();
+}
+/* 編集ポップアップ(1つだけ)を閉じる */
+function closeEdit(){
+  if(odEditPopup){ removeOverlay(odEditPopup); odEditPopup=null; }
+  odEditKey=null; odEditAgg=null;
+}
+/* 乗車地の降車先(線・橙点・黄ハイライト)レイヤを作る。橙点はinteractive:falseで乗車地タップを邪魔しない */
+function buildODLayer(a){
+  const lg=L.layerGroup().addTo(map);
+  a.rides.forEach(r=>{
+    if(r.toLat==null) return;
+    L.polyline([[r.fromLat,r.fromLng],[r.toLat,r.toLng]],{color:cv('--s2'),weight:2,opacity:.5,interactive:false}).addTo(lg);
+    L.circleMarker([r.toLat,r.toLng],{radius:6,color:cv('--s2'),fillColor:cv('--s2'),fillOpacity:.8,weight:1,interactive:false}).addTo(lg);
+  });
+  L.circleMarker([a.lat,a.lng],{radius:10,color:cv('--s4'),fillColor:cv('--s4'),fillOpacity:.9,weight:2,interactive:false}).addTo(lg); // 選択中(黄)
+  return lg;
+}
+/* 情報ラベル(降車地・日付・単価)。複数同時に出せる。コンパクト＆縮小で小さくなる */
+function odLabelHTML(a){
+  // ラベルの文字は 日付・曜日・時間・単価・カテゴリ だけ（降車地/メモは出さない。降車地はピン・線で表示）
+  return a.rides.map(r=>{
+    const dt=(r._date||'').slice(5);
+    return `<div class="od-lab-row">${dt?dt+'('+wdayOf(r._date)+') ':''}${r.on||''} <b>${fmtYen(r.fare)}</b>${r.cat?' 🏷'+esc(r.cat):''}</div>`;
+  }).join('');
+}
+function showInfoLabel(a,key){
+  if(odLabel[key]) return;
+  const tt=L.tooltip({permanent:true, direction:'top', offset:[0,-9], className:'od-lab', interactive:false, opacity:1})
+    .setLatLng([a.lat,a.lng]).setContent(odLabelHTML(a));
+  tt.addTo(map); odLabel[key]=tt;
+}
+function hideInfoLabel(key){ if(odLabel[key]){ removeOverlay(odLabel[key]); delete odLabel[key]; } }
+/* 乗車地keyを状態sにする。s: 0=消す / 1=情報ラベル / 2=編集ポップアップ */
+function setODState(a,key,s){
+  odState[key]=s; odAgg[key]=a;
+  if(s===0){
+    if(odLayer[key]){ try{ map.removeLayer(odLayer[key]); }catch(e){} delete odLayer[key]; }
+    hideInfoLabel(key);
+    if(odEditKey===key) closeEdit();
+    delete odState[key]; delete odAgg[key];
+    return;
+  }
+  if(!odLayer[key]) odLayer[key]=buildODLayer(a);
+  if(s===1){
+    if(odEditKey===key) closeEdit();       // 編集→情報に落ちるとき
+    showInfoLabel(a,key);
+  } else {                                  // s===2 編集
+    hideInfoLabel(key);
+    odEditKey=key; odEditAgg=a;
+    if(!odEditPopup) odEditPopup=L.popup({autoClose:false,closeOnClick:false,autoPan:true,className:'od-pop'});
+    odEditPopup.setLatLng([a.lat,a.lng]).setContent(odEditHTML(a)).openOn(map);
+    applyMapScale();                        // 幅調整＋配線
+  }
+}
+/* 乗車地タップ: 0→1(降車地・日付・単価)→2(メモ・カテゴリ編集)→0。
+   ・情報表示(1)は複数同時に残せる。
+   ・編集(2)は1つだけ。別の乗車地を押したら、編集中のものは情報表示(1)に落とす。 */
+function cycleOD(a){
+  if(!map) return;
+  const key=roundKey(a.lat,a.lng);
+  if(odEditKey && odEditKey!==key){ setODState(odAgg[odEditKey], odEditKey, 1); }  // 編集中の別の丸→情報表示へ
+  const s=((odState[key]||0)+1)%3;
+  setODState(a,key,s);
+}
+/* 縮小率に応じた拡大率(ズームが小さい=縮小してるほど小さく) */
+function popupScale(){
+  const z = map? map.getZoom() : 13;
+  return Math.max(0.45, Math.min(1.0, 0.45 + (z-11)*0.11));
+}
+/* 情報ラベルと編集ポップアップを今の縮小率に合わせる。
+   縮小率は地図コンテナのCSS変数(--od-sc)に置くので、ラベル・ポップアップ全部に効く。 */
+function applyMapScale(){
+  if(!map) return;
+  const sc=popupScale();
+  map.getContainer().style.setProperty('--od-sc', sc.toFixed(3));
+  if(odEditPopup){
+    odEditPopup.options.maxWidth=Math.round(190*sc);
+    odEditPopup.options.minWidth=Math.round(80*sc);
+    try{ odEditPopup.update(); }catch(e){}
+    const c=odEditPopup.getElement();
+    if(c && L.DomEvent){ L.DomEvent.disableClickPropagation(c); L.DomEvent.disableScrollPropagation(c); }
+    if(odEditAgg) wireODEdit(odEditAgg);    // update()でDOMが作り直されるので配線し直す
+  }
+}
+function odEditHTML(a){
+  const rides=a.rides.map((r,i)=>`
+    <div class="od-edit" data-i="${i}">
+      <div class="od-sub"><span class="od-t">${r.on||''}</span> ${fmtYen(r.fare)}</div>
+      <select class="od-cat">${catOptions(r.cat)}</select>
+      <textarea class="od-memo" placeholder="メモ" rows="2">${esc(r.memo)}</textarea>
+    </div>`).join('');
+  const mgr=`<details class="od-mgr"><summary class="muted">カテゴリを作る/消す</summary>
+      <div class="od-mgr-row"><input class="od-newcat" placeholder="新カテゴリ名"><button class="od-addcat" type="button">作成</button></div>
+      <div class="od-mgr-row"><select class="od-delcat"><option value="">削除…</option>${CATS.map(c=>`<option>${esc(c)}</option>`).join('')}</select><button class="od-docdel" type="button">削除</button></div>
+    </details>`;
+  return `<div class="od-body"><div class="od-h"><b>メモ・カテゴリ</b></div>${rides}${mgr}<div class="od-tip">もう一度タップ → 最初に戻る</div></div>`;
+}
+/* 編集ポップアップの中身を作り直して開き直す(カテゴリ追加・削除の後) */
+function reopenEdit(a){ if(odEditPopup){ odEditPopup.setContent(odEditHTML(a)); applyMapScale(); } }
+/* 編集ポップアップ内の操作を配線(メモ・カテゴリ・新規作成・削除)。編集は_ref経由でDB本体に保存 */
+function wireODEdit(a){
+  const cont=odEditPopup && odEditPopup.getElement(); if(!cont) return;
+  cont.querySelectorAll('.od-edit').forEach(row=>{
+    const i=+row.dataset.i; const r=a.rides[i]; if(!r) return;
+    const tgt=r._ref||r;                       // 元のDBオブジェクトに書く
+    const cs=row.querySelector('.od-cat');
+    cs.onchange=e=>{ const v=e.target.value; tgt.cat=v||undefined; r.cat=v; if(!v){ delete tgt.cat; } save(); };
+    const mm=row.querySelector('.od-memo');
+    mm.onchange=e=>{ const v=e.target.value.trim(); tgt.memo=v||undefined; r.memo=v; if(!v){ delete tgt.memo; } save(); };
+  });
+  const addBtn=cont.querySelector('.od-addcat');
+  if(addBtn) addBtn.onclick=()=>{
+    const inp=cont.querySelector('.od-newcat'); const name=(inp.value||'').trim();
+    if(!name) return;
+    addCat(name); refreshCatFilter();
+    reopenEdit(a);                              // 選択肢を作り直して開き直す
+  };
+  const delBtn=cont.querySelector('.od-docdel');
+  if(delBtn) delBtn.onclick=()=>{
+    const sel=cont.querySelector('.od-delcat'); const name=(sel.value||'').trim();
+    if(!name) return;
+    if(!confirm('カテゴリ「'+name+'」を削除します。この客に付いていた分類も外れます。よろしい？')) return;
+    deleteCat(name); refreshCatFilter();
+    a.rides.forEach(r=>{ if(r.cat===name) r.cat=undefined; });  // コピー側も外す
+    reopenEdit(a);
+  };
+}
+function mixSeq(t){ // 0..1 → 薄青→濃青
+  const lo=[24,79,149], hi=[205,226,251]; // seqlo, seqhi
+  const c=hi.map((h,i)=> Math.round(h+(lo[i]-h)*t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+/* ============================================================
+   今日のイベント（営収データとは別レイヤ）
+   ・JSONで貼り付け → 住所から座標を自動取得 → 地図にピン
+   ・「時刻で絞る」ON で、現在時刻/指定時刻に該当するイベントだけ表示
+     （準備・設営 / 来場 / 終演・退場 のうち、その時刻に当たるもの）
+   ============================================================ */
+let evLayer=null, evTimeMode='now', evTimer=null;
+
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function nowMin(){ const d=new Date(); return d.getHours()*60+d.getMinutes(); }
+function dayDiff(a,b){ return Math.round((new Date(a+'T00:00:00') - new Date(b+'T00:00:00'))/86400000); }
+function m2hm(m){ m=((Math.round(m)%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+
+/* --- 取り込み時の正規化(英語キー・日本語キーどちらでもOK) --- */
+function normEvent(o, fallbackDate){
+  if(!o || typeof o!=='object') return null;
+  const g=(...ks)=>{ for(const k of ks){ if(o[k]!=null && o[k]!=='') return o[k]; } return undefined; };
+  const hm=v=>{ if(v==null||v==='') return undefined; let s=String(v).trim().replace(/[：]/g,':').replace(/時/,':').replace(/分/,'');
+    if(/^\d{1,2}$/.test(s)) s=s+':00';
+    const m=s.match(/(\d{1,2}):(\d{1,2})/); return m? (+m[1])+':'+String(+m[2]).padStart(2,'0') : undefined; };
+  const ev={
+    date:   String(g('date','日付','day') || fallbackDate || todayStr()).slice(0,10),
+    name:   String(g('name','title','名前','イベント','イベント名','公演名') || '(名称なし)'),
+    venue:  g('venue','place','会場','場所') || '',
+    address:g('address','addr','住所','所在地') || '',
+    open:   hm(g('open','doors','開場')),
+    start:  hm(g('start','begin','開始','開演','開始時間')),
+    end:    hm(g('end','finish','終了','終演','終了時間')),
+    note:   g('note','memo','備考','メモ','説明') || '',
+    cap:    +(g('capacity','cap','来場者','人数','動員')||0) || 0,
+    taxiHot: !!(g('taxiHot','taxi','タクシー','タクシー多','タク多')===true
+      || /^(true|1|yes|多|高|○|◯)$/.test(String(g('taxiHot','taxi','タクシー','タクシー多','タク多')||'').trim()))
+  };
+  const lat=g('lat','latitude','緯度'), lng=g('lng','lon','longitude','経度');
+  if(lat!=null && lng!=null){ ev.lat=+lat; ev.lng=+lng; }
+  const ws=g('windows','時間帯','需要');
+  if(Array.isArray(ws)){
+    ev.windows=ws.map(w=>({
+      label: w.label||w.name||w.名前||w.区分||'時間帯',
+      from : hm(w.from||w.start||w.開始),
+      to   : hm(w.to||w.end||w.終了),
+      kind : w.kind||''
+    })).filter(w=>w.from&&w.to);
+    if(!ev.windows.length) delete ev.windows;
+  }
+  if(!ev.address && !ev.venue && ev.lat==null) return null;
+  ev.id = ev.date+'|'+ev.name+'|'+(ev.venue||ev.address);
+  // undefinedの項目は消す（Firestoreはundefinedを受け付けず、同期が丸ごと失敗するため）
+  Object.keys(ev).forEach(k=>{ if(ev[k]===undefined) delete ev[k]; });
+  return ev;
+}
+/* イベントJSONテキストを取り込む（地図タブ・データタブ 共通）。取り込んだ件数を返す */
+async function importEventsText(txt, fbDate){
+  txt=(txt||'').trim(); if(!txt) return 0;
+  let obj; try{ obj=JSON.parse(txt); }catch(e){ alert('JSONが読めない: '+e.message); return -1; }
+  let arr=[], fb=fbDate||todayStr();
+  if(Array.isArray(obj)) arr=obj;
+  else if(Array.isArray(obj.events)){ arr=obj.events; fb=obj.date||fb; }
+  else if(Array.isArray(obj.イベント)){ arr=obj.イベント; fb=obj.date||obj.日付||fb; }
+  else arr=[obj];
+  let n=0;
+  arr.forEach(o=>{ const ev=normEvent(o, fb); if(!ev) return;
+    EVENTS=EVENTS.filter(x=>x.id!==ev.id); EVENTS.push(ev); n++; });
+  saveEvents();
+  const eo=document.getElementById('evOn'); if(eo) eo.checked=true;
+  evChanged();
+  alert(n+'件 取り込んだ。座標を取得します。');
+  await geocodeEvents(false);
+  return n;
+}
+/* 過去のイベント：カレンダーで選んだ日だけ一覧＋その場で修正／削除 */
+function renderPastEvents(){
+  const box=document.getElementById('evListData'); if(!box) return;
+  const cnt=document.getElementById('evCount2'); if(cnt) cnt.textContent='登録 '+EVENTS.length+'件';
+  const cntTop=document.getElementById('evCountData'); if(cntTop) cntTop.textContent='登録 '+EVENTS.length+'件';
+  if(typeof evSelDays==='undefined' || !evSelDays.size){ box.innerHTML='<p class="small muted">カレンダーで日を選ぶと、その日のイベントが出る。</p>'; return; }
+  const evs=EVENTS.filter(e=>evSelDays.has(e.date)).sort((a,b)=>a.date<b.date?1:-1);
+  if(!evs.length){ box.innerHTML='<p class="small muted">選んだ日にイベントは無い。</p>'; return; }
+  box.innerHTML=evs.map(ev=>{
+    const id=esc(ev.id);
+    const F=(k,ph,val,w)=>`<input class="evf" data-id="${id}" data-k="${k}" placeholder="${ph}" value="${esc(val==null?'':val)}" style="min-width:${w||120}px">`;
+    return `<details class="day-det"><summary>${esc(ev.date)} ・${esc(ev.name)}${ev.venue?' ＠'+esc(ev.venue):''} <button class="evdel" data-id="${id}">削除</button></summary>
+      <div class="ride-edit"><span class="small" style="min-width:64px">日付</span><input type="date" class="evf" data-id="${id}" data-k="date" value="${esc(ev.date)}"></div>
+      <div class="ride-edit"><span class="small" style="min-width:64px">名称</span>${F('name','イベント名',ev.name,200)}</div>
+      <div class="ride-edit"><span class="small" style="min-width:64px">会場</span>${F('venue','会場',ev.venue,160)}</div>
+      <div class="ride-edit"><span class="small" style="min-width:64px">住所</span>${F('address','住所（変更すると座標を取り直す）',ev.address,260)}</div>
+      <div class="ride-edit"><span class="small" style="min-width:64px">時刻</span>
+        開場${F('open','16:00',ev.open,70)} 開始${F('start','18:00',ev.start,70)} 終了${F('end','20:30',ev.end,70)}</div>
+      <div class="ride-edit"><span class="small" style="min-width:64px">メモ</span>${F('note','備考',ev.note,260)}</div>
+    </details>`;
+  }).join('');
+  box.querySelectorAll('.evdel').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation();
+    const ev=EVENTS.find(x=>x.id===b.dataset.id); if(!ev) return;
+    if(!confirm((ev.name||'このイベント')+' を削除?')) return;
+    EVENTS=EVENTS.filter(x=>x.id!==b.dataset.id); saveEvents(); evChanged(); renderPastEvents(); });
+  box.querySelectorAll('.evf').forEach(inp=>inp.onchange=async()=>{
+    const ev=EVENTS.find(x=>x.id===inp.dataset.id); if(!ev) return;
+    const k=inp.dataset.k, v=inp.value.trim();
+    const addrChanged = (k==='address' && v!==(ev.address||''));
+    ev[k]=v;
+    if(addrChanged){ delete ev.lat; delete ev.lng; }                 // 住所が変わったら座標取り直し
+    ev.id = ev.date+'|'+ev.name+'|'+(ev.venue||ev.address);          // キーを作り直す
+    saveEvents(); evChanged();
+    if(addrChanged) await geocodeEvents(false);
+    renderPastEvents();
+  });
+}
+
+/* --- 需要の時間帯（イベント日の0:00からの分。翌日にまたぐと1440超になる） --- */
+function evWindows(ev){
+  const T=v=>{ const m=toMin(v); return (m==null||isNaN(m))? null : m; };
+  const st=T(ev.start); let en=T(ev.end); const op=T(ev.open);
+  if(en!=null && st!=null && en<st) en+=1440;               // 終了が開始より前＝日跨ぎ
+  if(ev.windows && ev.windows.length){
+    return ev.windows.map(w=>{ let a=T(w.from), b=T(w.to); if(a==null||b==null) return null;
+      if(b<a) b+=1440; return {label:w.label, from:a, to:b, kind:w.kind||'in'}; }).filter(Boolean);
+  }
+  const out=[]; const base = (op!=null? op : st);
+  if(base!=null){
+    out.push({label:'準備・設営', kind:'prep', from:base-EVOPT.prepA, to:base-EVOPT.prepB});
+    out.push({label:'来場',       kind:'in',   from:base-EVOPT.inA,   to:(st!=null?st:base)+EVOPT.inB});
+  }
+  if(en!=null) out.push({label:'終演・退場', kind:'out', from:en-EVOPT.outA, to:en+EVOPT.outB});
+  return out.filter(w=>w.to>w.from);
+}
+
+/* --- 基準になる「いまの時刻」 --- */
+function evMoment(){
+  if(evTimeMode==='now' || !document.getElementById('evTime').value)
+    return {date: todayStr(), min: nowMin(), live:true};
+  const d=document.getElementById('evDate').value || todayStr();
+  return {date:d, min: toMin(document.getElementById('evTime').value)||0, live:false};
+}
+/* イベント日の0:00を基準にした、いまの時刻(分) */
+function evNowRel(ev){ const mo=evMoment(); return dayDiff(mo.date, ev.date)*1440 + mo.min; }
+function evActive(ev){ const t=evNowRel(ev); return evWindows(ev).filter(w=> t>=w.from && t<=w.to); }
+
+/* --- 表示対象のイベント --- */
+function shownEvents(){
+  const timeOn=document.getElementById('evTimeOn').checked;
+  const d=document.getElementById('evDate').value || todayStr();
+  let list=EVENTS.filter(e=>!e.hide);
+  if(timeOn){
+    // 日付は前後1日まで見て、いまの時刻に該当するものだけ（深夜の退場needsも拾える）
+    return list.filter(e=> Math.abs(dayDiff(e.date, evMoment().date))<=1 && evActive(e).length);
+  }
+  return list.filter(e=> e.date===d);
+}
+const EV_COLOR={prep:'--s4', in:'--s3', out:'--s2'};
+function evColor(ev){ const a=evActive(ev); return cv(a.length? (EV_COLOR[a[0].kind]||'--s5') : '--s7'); }
+/* イベントの規模（人数）で色分け。少人数でもタクシー客多そう＝taxiHotは別色 */
+const EV_SCALE=[
+  {max:1000,     col:'#f6c1c1', label:'〜1千'},
+  {max:3000,     col:'#ea8f8f', label:'1千〜3千'},
+  {max:6000,     col:'#dd5a5a', label:'3千〜6千'},
+  {max:10000,    col:'#c62828', label:'6千〜1万'},
+  {max:Infinity, col:'#8b0000', label:'1万〜'}
+];
+const EV_TAXI_COL='#8b0000';   // 少人数でもタクシー客多そう＝濃い赤（大きいイベント扱い）
+/* 地図右上の色説明オーバーレイ（単価＝青 / イベント＝赤、表示中のものだけ出す） */
+let colorLegendCtl=null;
+function ensureColorLegend(){
+  if(!map || !window.L || colorLegendCtl) return;
+  colorLegendCtl=L.control({position:'topright'});
+  colorLegendCtl.onAdd=function(){ const d=L.DomUtil.create('div','map-cl'); d.id='mapColorLegend'; L.DomEvent.disableClickPropagation(d); return d; };
+  colorLegendCtl.addTo(map);
+}
+function updateColorLegend(){
+  ensureColorLegend();
+  const el=document.getElementById('mapColorLegend'); if(!el) return;
+  const blocks=[];
+  if(mapMode==='tanka'){
+    blocks.push(`<div class="cl-block"><div class="cl-title">🚕 乗車地の単価</div>
+      <div class="cl-bar" style="background:linear-gradient(90deg,#b7d7f5,#5fa0e8,#2f6fd0,#13489e,#0a2a66)"></div>
+      <div class="cl-ends"><span>安い</span><span>高い</span></div></div>`);
+  }
+  const eo=document.getElementById('evOn');
+  const evShown = eo && eo.checked && shownEvents().some(e=>e.lat!=null);
+  if(evShown){
+    blocks.push(`<div class="cl-block"><div class="cl-title">🎪 イベント規模</div>
+      <div class="cl-bar" style="background:linear-gradient(90deg,#f6c1c1,#ea8f8f,#dd5a5a,#c62828,#8b0000)"></div>
+      <div class="cl-ends"><span>小</span><span>大・タク向き</span></div></div>`);
+  }
+  el.innerHTML=blocks.join('');
+  el.style.display = blocks.length? '' : 'none';
+}
+function evScaleColor(ev){ if(ev.taxiHot) return EV_TAXI_COL; const c=+ev.cap||0; for(const b of EV_SCALE){ if(c<b.max) return b.col; } return '#e23b3b'; }
+function evScaleLegendHTML(){
+  return '<b class="small">イベント規模（人数）</b><div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px">'+
+    EV_SCALE.map(b=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:11px;height:11px;border-radius:50%;background:${b.col};display:inline-block"></i>${b.label}</span>`).join('')+
+    `<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:11px;height:11px;border-radius:50%;background:${EV_TAXI_COL};display:inline-block"></i>タクシー客多め</span></div>`;
+}
+
+/* --- 地図に描く --- */
+function renderEvents(){
+  updateEvLabel();
+  renderEvList();
+  initMap(); if(!map) return;
+  if(evLayer){ map.removeLayer(evLayer); evLayer=null; }
+  if(!document.getElementById('evOn').checked){ const el=document.getElementById('evLegend'); if(el) el.innerHTML=''; updateColorLegend(); return; }
+  evLayer=L.layerGroup().addTo(map);
+  let any=false;
+  shownEvents().forEach(ev=>{
+    if(ev.lat==null||ev.lng==null) return;
+    any=true;
+    const act=evActive(ev);
+    const fill=evScaleColor(ev);                 // 規模（人数）＝塗り色
+    const r = 9 + Math.min(ev.cap||0, 50000)/50000*7;
+    const wins=evWindows(ev).map(w=>{
+      const hit=act.some(a=>a.label===w.label);
+      return `${hit?'<b>▶ ':''}${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}${hit?'</b>':''}`;
+    }).join('<br>');
+    L.circleMarker([ev.lat,ev.lng],{radius:r, color: act.length?'#ffffff':'#00000055', fillColor:fill, fillOpacity:.8, weight: act.length?3:1})  // 今の時間帯に該当＝白い太枠
+      .bindTooltip(ev.name, {permanent:true, direction:'top', className:'ev-tip', offset:[0,-6]})
+      .bindPopup(`<b>🎪 ${esc(ev.name)}</b><br>${esc(ev.venue||ev.address)}`+
+        `<br>${ev.open?'開場 '+ev.open+' / ':''}${ev.start?'開始 '+ev.start:''}${ev.end?' / 終了 '+ev.end:''}`+
+        (ev.cap?`<br>動員 ${ev.cap.toLocaleString('ja-JP')}人`:'')+(ev.taxiHot?'<br>🚕 タクシー客多めの想定':'')+
+        `<hr style="border:none;border-top:1px solid #8884;margin:5px 0">${wins}`+
+        (ev.note?`<br><i>${esc(ev.note)}</i>`:''))
+      .addTo(evLayer);
+  });
+  const el=document.getElementById('evLegend'); if(el) el.innerHTML = any? evScaleLegendHTML() : '';
+  updateColorLegend();
+}
+function updateEvLabel(){
+  const lab=document.getElementById('evNowLab'); if(!lab) return;
+  const timeOn=document.getElementById('evTimeOn').checked;
+  const mo=evMoment();
+  const n=shownEvents().length;
+  lab.textContent = document.getElementById('evOn').checked
+    ? (timeOn? `${mo.date} ${m2hm(mo.min)} 時点で該当 ${n}件` : `${document.getElementById('evDate').value||todayStr()} のイベント ${n}件`)
+    : '';
+}
+/* --- 一覧 --- */
+function renderEvList(){
+  const box=document.getElementById('evList'); if(!box) return;
+  const d=document.getElementById('evDate').value || todayStr();
+  const timeOn=document.getElementById('evTimeOn').checked;
+  const list=EVENTS.filter(e=> timeOn? Math.abs(dayDiff(e.date,evMoment().date))<=1 : e.date===d)
+                   .sort((a,b)=> (a.date+(a.start||'')) < (b.date+(b.start||''))? -1:1);
+  document.getElementById('evCount').textContent = `登録 ${EVENTS.length}件`;
+  if(!list.length){
+    // 「消えた」と勘違いしないように、他の日に入っているぶんを出す
+    const others=[...new Set(EVENTS.map(e=>e.date))].sort().reverse();
+    box.innerHTML='<p class="muted small" style="margin:6px 0">この日のイベントは無い。'+
+      (others.length? '登録済み: '+others.slice(0,10).map(dt=>
+        `<button class="icon-btn evjump" data-d="${dt}" style="padding:2px 8px;margin:2px">${dt} (${EVENTS.filter(e=>e.date===dt).length})</button>`).join('')
+        : '上のJSON貼り付けから追加。')+'</p>';
+    box.querySelectorAll('.evjump').forEach(b=>b.onclick=()=>{ document.getElementById('evDate').value=b.dataset.d; evChanged(); });
+    return;
+  }
+  box.innerHTML=list.map((ev,i)=>{
+    const act=evActive(ev);
+    const badge = act.length
+      ? act.map(a=>`<span class="ev-badge on ${a.kind}">${esc(a.label)} 中</span>`).join(' ')
+      : '<span class="ev-badge">時間外</span>';
+    const wins=evWindows(ev).map(w=>`${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}`).join(' ／ ');
+    return `<div class="ev-row">
+      <label class="small"><input type="checkbox" class="evshow" data-id="${esc(ev.id)}" ${ev.hide?'':'checked'}></label>
+      <span class="nm">${esc(ev.name)}</span>
+      <span class="small muted">${ev.date.slice(5)} ${esc(ev.venue||ev.address)}${ev.lat==null?' <span class="pill">座標なし</span>':''}</span>
+      ${badge}
+      <span class="ev-win" style="flex:1; min-width:200px">${wins||'<span class="muted">時間の指定なし</span>'}</span>
+      <button class="del evdel" data-id="${esc(ev.id)}">削除</button>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.evshow').forEach(c=>c.onchange=()=>{
+    const ev=EVENTS.find(x=>x.id===c.dataset.id); if(!ev) return;
+    ev.hide=!c.checked; saveEvents(); evChanged();
+  });
+  box.querySelectorAll('.evdel').forEach(b=>b.onclick=()=>{
+    EVENTS=EVENTS.filter(x=>x.id!==b.dataset.id); saveEvents(); evChanged();
+  });
+}
+/* --- 座標取得 --- */
+async function geocodeEvents(force){
+  const st=document.getElementById('gcStatus');
+  const need=EVENTS.filter(e=> force || e.lat==null);
+  if(!need.length) return;
+  let done=0;
+  for(const ev of need){
+    const addr=ev.address||ev.venue; if(!addr) continue;
+    let c=GEO[addr];
+    if(!c || force){ c=await gsi(addr); if(c){ GEO[addr]=c; saveGeo(); } await sleep(110); }
+    if(c){ ev.lat=c[1]; ev.lng=c[0]; }
+    done++; if(st) st.textContent=`イベントの座標取得中… ${done}/${need.length}`;
+  }
+  saveEvents(); if(st) st.textContent='';
+  if(curTab==='map') evChanged();
+}
+/* 日付や時刻を動かしたとき。日別モードなら営収側も描き直す */
+function evChanged(){ if(mapMode==='day') renderMap(); else renderEvents(); }
+
+/* --- 配線 --- */
+function evWire(){
+  const dsel=document.getElementById('evDate'), tsel=document.getElementById('evTime');
+  dsel.value=todayStr(); tsel.value=m2hm(nowMin());
+  ['opPrepA','opPrepB','opInA','opInB','opOutA','opOutB'].forEach(id=>{
+    const key=id.replace('op','').replace(/^(.)/,c=>c.toLowerCase());
+    document.getElementById(id).value=EVOPT[key];
+    document.getElementById(id).onchange=e=>{ EVOPT[key]=+e.target.value||0; saveEvOpt(); evChanged(); };
+  });
+  document.getElementById('opReset').onclick=()=>{ EVOPT=Object.assign({},EVOPT_DEF); saveEvOpt();
+    ['opPrepA','opPrepB','opInA','opInB','opOutA','opOutB'].forEach(id=>{
+      const key=id.replace('op','').replace(/^(.)/,c=>c.toLowerCase());
+      document.getElementById(id).value=EVOPT[key]; });
+    evChanged(); };
+  document.getElementById('evOn').onchange=evChanged;
+  document.getElementById('evTimeOn').onchange=evChanged;
+  dsel.onchange=evChanged;
+  tsel.onchange=()=>{ evTimeMode='fix';
+    document.querySelectorAll('#evTimeMode button').forEach(b=>b.classList.toggle('active', b.dataset.t==='fix'));
+    document.getElementById('evTimeOn').checked=true; evChanged(); };
+  document.getElementById('evToday').onclick=()=>{ dsel.value=todayStr(); evChanged(); };
+  segWire('evTimeMode','t',v=>{ evTimeMode=v; if(v==='now') tsel.value=m2hm(nowMin()); evChanged(); });
+  document.getElementById('evImport').onclick=async()=>{
+    const fb=document.getElementById('evDate').value||todayStr();
+    const n=await importEventsText(document.getElementById('evBox').value, fb);
+    if(n>=0){ document.getElementById('evBox').value='';
+      const d=(EVENTS[EVENTS.length-1]||{}).date; if(d) document.getElementById('evDate').value=d;
+      renderPastEvents(); }
+  };
+  document.getElementById('evCopy').onclick=()=>{
+    const d=document.getElementById('evDate').value||todayStr();
+    const mine=EVENTS.filter(e=>e.date===d);
+    const out=JSON.stringify({date:d, events:(mine.length?mine:EVENTS)},null,2);
+    navigator.clipboard.writeText(out).then(()=>alert((mine.length?d+' の':'全部の')+'イベントJSONをコピーした'),
+      ()=>{ document.getElementById('evBox').value=out; alert('コピーできなかったので貼り付け欄に出した'); });
+  };
+  document.getElementById('evRegc').onclick=()=>geocodeEvents(true);
+  document.getElementById('evClearDay').onclick=()=>{
+    const d=document.getElementById('evDate').value||todayStr();
+    if(!confirm(d+' のイベントを全部消す?')) return;
+    EVENTS=EVENTS.filter(e=>e.date!==d); saveEvents(); evChanged();
+  };
+  document.getElementById('evFmt').onclick=()=>{
+    const b=document.getElementById('evFmtBox');
+    b.style.display = b.style.display==='none'?'':'none';
+    b.innerHTML=`<textarea readonly style="min-height:260px">${esc(JSON.stringify({
+      date:"2026-09-07",
+      events:[
+        {name:"◯◯ LIVE TOUR", venue:"東京ドーム", address:"東京都文京区後楽1丁目3-61",
+         open:"16:00", start:"18:00", end:"20:30", capacity:45000, note:"アリーナ公演"},
+        {name:"高級レストラン周年パーティー", venue:"◯◯ホテル", address:"東京都港区…",
+         start:"19:00", end:"22:00", capacity:200, taxiHot:true, note:"富裕層・終電後に帰宅でタクシー需要大"},
+        {name:"ナイター", venue:"明治神宮野球場", lat:35.6759, lng:139.7170, start:"18:00", end:"21:00", capacity:30000}
+      ]
+    },null,2))}</textarea>
+    <p class="small muted"><code class="k">address</code>があれば座標は自動取得（<code class="k">lat</code>/<code class="k">lng</code>直接指定も可）。<br>
+    <code class="k">capacity</code>＝動員人数（規模の色分けに使う）。<br>
+    <code class="k">taxiHot:true</code>＝人数は少なくてもタクシー利用客が多そうなイベント（別色・紫で表示）。<br>
+    <code class="k">open</code>開場 / <code class="k">start</code>開始 / <code class="k">end</code>終了 で準備・来場・退場の時間帯を自動生成。日本語キーもOK。</p>
+    <div class="row" style="margin-top:8px"><button class="icon-btn" id="evAiCopy">イベント収集の指示文をコピー</button></div>
+    <div id="evAiBox" style="display:none; margin-top:8px"></div>`;
+    document.getElementById('evAiCopy').onclick=()=>{
+      const bx=document.getElementById('evAiBox');
+      navigator.clipboard.writeText(EV_AI_PROMPT).then(()=>{},()=>{});
+      bx.style.display = bx.style.display==='none'?'':'none';
+      if(bx.style.display!=='none') bx.innerHTML=`<p class="small muted">コピーした。別チャットのAIに貼って、その日のイベントを集めてもらってね。</p><textarea readonly style="min-height:300px">${esc(EV_AI_PROMPT)}</textarea>`;
+    };
+  };
+  // 「現在時刻」で見ているときは毎分更新
+  if(evTimer) clearInterval(evTimer);
+  evTimer=setInterval(()=>{
+    if(curTab!=='map') return;
+    if(!document.getElementById('evOn').checked) return;
+    if(evTimeMode!=='now') return;
+    document.getElementById('evTime').value=m2hm(nowMin());
+    evChanged();
+  }, 30000);
+}
+
+/* ---------- ジオコーディング(住所→座標, 地理院) ---------- */
+async function geocodeAll(force){
+  const rides=[]; DB.forEach(d=>(d.rides||[]).forEach(r=>rides.push(r)));
+  const st=document.getElementById('gcStatus');
+  let need=[];
+  rides.forEach(r=>{ ['from','to'].forEach(k=>{ const kk=k==='from'?'fromLat':'toLat'; if(force||r[kk]==null) need.push([r,k,kk]); }); });
+  if(!need.length){ if(st)st.textContent=''; return; }
+  let done=0;
+  for(const [r,k,kk] of need){
+    const addr=r[k]; if(!addr){ continue; }
+    let coord=GEO[addr];
+    if(!coord || force){
+      coord=await gsi(addr); if(coord){ GEO[addr]=coord; saveGeo(); }
+      await sleep(110);
+    }
+    if(coord){ r[kk]=coord[1]; r[k==='from'?'fromLng':'toLng']=coord[0]; }
+    done++; if(st) st.textContent=`座標取得中… ${done}/${need.length}`;
+    if(done%6===0){ save(); if(curTab==='map') renderMap(); }
+  }
+  save(); if(st) st.textContent=''; if(curTab==='map') renderMap();
+}
+async function gsi(addr){
+  try{
+    const res=await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(addr));
+    const j=await res.json();
+    if(j && j[0] && j[0].geometry) return j[0].geometry.coordinates; // [lng,lat]
+  }catch(e){}
+  return null;
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- タブ ---------- */
+let curTab='summary';
+document.getElementById('tabs').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  curTab=b.dataset.tab;
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+curTab));
+  document.getElementById('globalFilters').style.display = (curTab==='data')?'none':'flex';
+  renderCurrent();
+  if(curTab==='map'){ setTimeout(()=>{ map&&map.invalidateSize(); renderMap(); },60); }
+});
+function renderCurrent(){
+  document.getElementById('fOutlier').style.display = (curTab==='summary')?'none':'';
+  // シーズン比較(A×B・＋シーズン)はサマリー・時間別だけに出す
+  const gc=document.getElementById('grpCmp'); if(gc) gc.style.display=(curTab==='summary')?'':'none';
+  if(curTab==='summary') renderSummary();
+  else if(curTab==='map') renderMap();
+  else if(curTab==='data') renderDataTab();
+  document.getElementById('scopeInfo').textContent=`${scopedDays().length}日 / ${scopedRides().length}乗車`;
+}
+
+/* ---------- セグメント/フィルタ配線 ---------- */
+function segWire(id, key, cb){
+  document.getElementById(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return;
+    document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('active',x===b));
+    cb(b.dataset[key]); });
+}
+segWire('sumMetric','m',v=>{sumMetric=v; renderSummary();});
+segWire('sumGroup','g',v=>{sumGroup=v; renderSummary();});
+segWire('mapMode','m',v=>{ mapMode=v; renderMap(); });
+document.getElementById('odClear').onclick=()=>{ closeAllOD(); };
+// 客カテゴリ絞り込み
+document.getElementById('mapCat').onchange=e=>{ mapCatFilter=e.target.value; renderMap(); };
+document.getElementById('mapCatAdd').onclick=()=>{
+  const name=(prompt('新しいカテゴリ名（例: 台風客 / ○○イベント終わり客 / 電車遅延客）')||'').trim();
+  if(!name) return;
+  addCat(name);                          // マスターに追加（既にあれば何もしない）
+  mapCatFilter=name; refreshCatFilter();  // 追加したカテゴリで絞る
+  document.getElementById('mapCat').value=name;
+  if(curTab==='data') renderDataTab();    // データタブの選択肢も更新
+  renderMap();
+};
+// 時間帯セレクトを 0時〜23時 で用意（0始まり）
+(function(){
+  const opts=[];
+  for(let h=0;h<24;h++) opts.push(`<option value="${h}">${h}時</option>`);
+  const html=opts.join('');
+  const f=document.getElementById('mapHFrom'), t=document.getElementById('mapHTo');
+  f.innerHTML=html; t.innerHTML=html;
+  f.value=0; t.value=23;                     // 既定は0〜23（全部）
+  f.onchange=renderMap; t.onchange=renderMap;
+})();
+// 現在時刻±30分フィルタ（過去に乗せた場所を、今の時刻の前後30分で絞る）
+document.getElementById('rtimeOn').onchange=renderMap;
+// 現在地
+let locLayer=null, headMarker=null, orientFollow=false, orientHandler=null, watchId=null, lastHeading=0;
+
+function toggleFullscreen(){
+  const el=document.getElementById('map'); if(!el) return;
+  const fs=el.classList.toggle('fs');
+  document.body.style.overflow= fs?'hidden':'';
+  updateMapCtl();
+  setTimeout(()=>{ if(map){ map.invalidateSize(); } },90);
+}
+function updateMapCtl(){
+  const fsOn=document.getElementById('map').classList.contains('fs');
+  const fb=document.getElementById('fsBtn'); if(fb) fb.textContent= fsOn?'⛶ 閉じる':'⛶ 全画面';
+  const ob=document.getElementById('oriBtn'); if(ob){ ob.textContent= orientFollow?'🧭 追従中':'🧭 N固定'; ob.classList.toggle('active',orientFollow); }
+  const cf=document.querySelector('#mapCtl .fs'); if(cf) cf.textContent= fsOn?'✕':'⛶';
+  const co=document.querySelector('#mapCtl .ori'); if(co) co.classList.toggle('on',orientFollow);
+}
+function setBearingSafe(deg){ if(map && map.setBearing){ try{ map.setBearing(deg); }catch(e){} } }
+function updateArrow(){
+  if(!headMarker) return; const el=headMarker.getElement(); if(!el) return;
+  const a=el.querySelector('.arr'); if(a) a.style.transform=`rotate(${orientFollow?0:lastHeading}deg)`;
+}
+function onHeading(ev){
+  let h=null;
+  if(typeof ev.webkitCompassHeading==='number') h=ev.webkitCompassHeading;          // iOS
+  else if(typeof ev.alpha==='number') h=(360-ev.alpha)%360;                          // Android
+  if(h==null) return;
+  lastHeading=h;
+  if(orientFollow) setBearingSafe(h);
+  updateArrow();
+}
+/* ---------- GPS 乗務録跡（乗務開始→終了まで現在地を記録） ---------- */
+let recOn=false, recTrack=[], recDate='', recWatchId=null, recLine=null, recLastSave=0;
+function saveTracks(){ try{ localStorage.setItem(LS_TRACK, JSON.stringify(TRACKS)); }catch(e){ console.warn('track保存失敗',e); } }
+function distM(a,b){ const R=6371000, toR=x=>x*Math.PI/180;
+  const dla=toR(b.lat-a.lat), dlo=toR(b.lng-a.lng);
+  const s=Math.sin(dla/2)**2 + Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dlo/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(s))); }
+function trackKm(t){ let m=0; for(let i=1;i<t.length;i++) m+=distM(t[i-1],t[i]); return m/1000; }
+function updateShiftBtn(){
+  const b=document.getElementById('shiftBtn'), s=document.getElementById('shiftStat');
+  if(!b) return;
+  if(recOn){ b.textContent='■ 乗務終了'; b.classList.add('active');
+    if(s) s.textContent=`⏺ 記録中 ${recTrack.length}点 / ${trackKm(recTrack).toFixed(1)}km`; }
+  else { b.textContent='▶ 乗務開始'; b.classList.remove('active'); if(s) s.textContent=''; }
+}
+function updateRecLine(){
+  if(!map || !window.L) return;
+  const pts=recTrack.map(p=>[p.lat,p.lng]);
+  if(!recLine){ recLine=L.polyline(pts,{color:cv('--s6'), weight:4, opacity:.85}).addTo(map); }
+  else recLine.setLatLngs(pts);
+}
+function persistActive(){ try{ localStorage.setItem(LS_TRACK_ACT, JSON.stringify({date:recDate, points:recTrack})); }catch(e){} }
+function onRecPos(p){
+  const pt={t:Date.now(), lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy||0)};
+  const last=recTrack[recTrack.length-1];
+  if(last){ const d=distM(last,pt), dt=pt.t-last.t; if(d<4 && dt<2500) return; }   // ほぼ常時記録（4m or 2.5秒ごと）
+  recTrack.push(pt); updateRecLine(); updateShiftBtn();
+  const st=document.getElementById('gcStatus'); if(st) st.textContent='';
+  if(Date.now()-recLastSave>5000){ persistActive(); recLastSave=Date.now(); }
+}
+function onRecErr(e){ const st=document.getElementById('gcStatus'); if(st) st.textContent='GPS: '+(e&&e.message||'取得エラー'); }
+/* 出庫日（13時基準）。13時より前に乗務開始したら前日の出庫として扱う */
+function shiftDateNow(){ const d=new Date(); if(d.getHours()<13) d.setDate(d.getDate()-1);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function startShift(resume){
+  if(recOn && !resume) return;
+  if(!navigator.geolocation){ alert('この端末では位置情報が使えない'); return; }
+  recOn=true; acquireWake();
+  if(!resume){ recDate=shiftDateNow(); recTrack=[]; persistActive(); }
+  try{ recWatchId=navigator.geolocation.watchPosition(onRecPos, onRecErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000}); }
+  catch(e){ onRecErr(e); }
+  updateShiftBtn(); updateRecLine();
+}
+function stopShift(){
+  if(!recOn) return;
+  if(!confirm('乗務を終了して記録を保存する？')) return;
+  if(recWatchId!=null && navigator.geolocation){ navigator.geolocation.clearWatch(recWatchId); recWatchId=null; }
+  recOn=false; releaseWake();
+  if(recTrack.length>=2){ TRACKS[recDate]={points:recTrack, startT:recTrack[0].t, endT:recTrack[recTrack.length-1].t}; saveTracks(); }
+  try{ localStorage.removeItem(LS_TRACK_ACT); }catch(e){}
+  if(recLine && map){ try{ map.removeLayer(recLine); }catch(e){} recLine=null; }
+  updateShiftBtn(); renderShiftList();
+  alert(`乗務記録を保存（${recDate}・${recTrack.length}点・約${trackKm(recTrack).toFixed(1)}km）`);
+}
+/* 録跡を正規化（旧＝配列 / 新＝{points,startT,endT}） */
+function shiftObj(date){ let v=TRACKS[date]; if(!v) return null;
+  if(Array.isArray(v)){ v={points:v, startT:(v[0]||{}).t, endT:(v[v.length-1]||{}).t}; TRACKS[date]=v; } return v; }
+function pad2(n){ return String(n).padStart(2,'0'); }
+function tHM(ms){ if(ms==null) return '--:--'; const d=new Date(ms); return pad2(d.getHours())+':'+pad2(d.getMinutes()); }
+function hm2min(hm){ const p=hm.split(':'); return (+p[0])*60+(+p[1]); }
+function hmToShiftMs(date, hm, startMin){ const mins=hm2min(hm); let base=new Date(date+'T00:00:00').getTime(); if(startMin!=null && mins<startMin) base+=86400000; return base+mins*60000; }
+function hmSelPlain(id, val){ const ok=val&&val!=='--:--'; const [h,m]=String(val||'').split(':');
+  const hop='<option value="">時</option>'+Array.from({length:24},(_,i)=>`<option value="${i}" ${(ok&&+h===i)?'selected':''}>${pad2(i)}</option>`).join('');
+  const mop='<option value="">分</option>'+Array.from({length:60},(_,i)=>`<option value="${i}" ${(ok&&+m===i)?'selected':''}>${pad2(i)}</option>`).join('');
+  return `<select class="hmsel" data-id="${id}" data-p="h">${hop}</select><span class="muted small">:</span><select class="hmsel" data-id="${id}" data-p="m">${mop}</select>`; }
+function getHmSel(id){ const h=document.querySelector(`.hmsel[data-id="${id}"][data-p="h"]`), m=document.querySelector(`.hmsel[data-id="${id}"][data-p="m"]`); if(!h||h.value==='') return ''; return pad2(+h.value)+':'+pad2(+(m.value||0)); }
+/* 乗務記録の一覧（乗務開始ボタンの横）＋ タップで編集 */
+function renderShiftList(){
+  const box=document.getElementById('shiftList'); if(!box) return;
+  const dates=Object.keys(TRACKS).sort((a,b)=>a<b?1:-1);
+  box.innerHTML=dates.map(dt=>{ const s=shiftObj(dt); if(!s||!s.points||!s.points.length||s.archived) return '';   // 保存済みはリストから消す
+    return `<button class="icon-btn shiftChip" data-date="${dt}" style="padding:3px 8px">📍 ${dt.slice(5)} ${tHM(s.startT)}–${tHM(s.endT)} <span class="muted small">${s.points.length}pt/${trackKm(s.points).toFixed(1)}km</span></button>`;
+  }).join('');
+  box.querySelectorAll('.shiftChip').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); openShiftEdit(b.dataset.date); });
+}
+function openShiftEdit(date){
+  const pop=document.getElementById('shiftPop'); const s=shiftObj(date); if(!pop||!s) return;
+  pop.style.display='block';
+  pop.innerHTML=`<div class="small muted" style="margin-bottom:6px">${date} の乗務記録（${s.points.length}点・${trackKm(s.points).toFixed(1)}km）</div>
+    <div style="margin:5px 0">乗務開始 <span id="seStartSel"></span></div>
+    <div style="margin:5px 0">乗務終了 <span id="seEndSel"></span></div>
+    <div class="row" style="margin-top:10px; gap:6px"><button class="icon-btn" id="seSave" style="border-color:var(--accent)">保存（リストから消す）</button><button class="icon-btn" id="seDel" style="color:var(--s8)">削除</button><button class="icon-btn" id="seClose">閉じる</button></div>
+    <p class="small muted" style="margin-top:6px">保存してもデータは残る（地図の営業ルート・乗せられない場所で使える）。削除は記録ごと消す。</p>`;
+  document.getElementById('seStartSel').innerHTML=hmSelPlain('seS', tHM(s.startT));
+  document.getElementById('seEndSel').innerHTML=hmSelPlain('seE', tHM(s.endT));
+  pop.querySelectorAll('.hmsel').forEach(x=>x.onchange=()=>{
+    const st=getHmSel('seS'), en=getHmSel('seE'); if(!st||!en) return;
+    s.startT=hmToShiftMs(date, st, null);
+    s.endT  =hmToShiftMs(date, en, hm2min(st));   // 終了が開始より前なら翌日扱い
+    saveTracks(); renderShiftList();
+  });
+  document.getElementById('seSave').onclick=()=>{ s.archived=true; saveTracks(); renderShiftList(); pop.style.display='none'; };
+  document.getElementById('seDel').onclick=()=>{ if(confirm(date+' の乗務記録を削除する？')){ delete TRACKS[date]; saveTracks(); renderShiftList(); pop.style.display='none'; } };
+  document.getElementById('seClose').onclick=()=>{ pop.style.display='none'; };
+}
+function resumeActiveTrack(){
+  let a=null; try{ a=JSON.parse(localStorage.getItem(LS_TRACK_ACT)||'null'); }catch(e){}
+  if(!a||!Array.isArray(a.points)) return;
+  recDate=a.date||todayStr(); recTrack=a.points; startShift(true);   // 再読み込み後もGPS記録を再開
+}
+/* 画面スリープ防止（乗務中は画面を消さない）。前面にいる間の記録を途切れにくくする */
+let wakeLock=null;
+async function acquireWake(){ try{ if('wakeLock' in navigator){ wakeLock=await navigator.wakeLock.request('screen'); } }catch(e){} }
+function releaseWake(){ try{ wakeLock&&wakeLock.release(); }catch(e){} wakeLock=null; }
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible' && recOn){
+    acquireWake();                                   // 画面復帰でロック取り直し
+    if(recWatchId==null && navigator.geolocation){   // 止まっていたら記録を再開
+      try{ recWatchId=navigator.geolocation.watchPosition(onRecPos, onRecErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000}); }catch(e){}
+    }
+  }
+});
+/* GPX取り込み：バックグラウンドGPSロガーの軌跡を読み込んで乗務記録にする */
+function gpxShiftDate(ms){ const d=new Date(ms); if(d.getHours()<13) d.setDate(d.getDate()-1);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function importGpxText(txt){
+  let xml; try{ xml=new DOMParser().parseFromString(txt,'application/xml'); }catch(e){ alert('GPXが読めない'); return; }
+  if(xml.querySelector('parsererror')){ alert('GPXの形式が正しくない'); return; }
+  let nodes=[...xml.getElementsByTagName('trkpt')];
+  if(!nodes.length) nodes=[...xml.getElementsByTagName('rtept')];
+  if(!nodes.length) nodes=[...xml.getElementsByTagName('wpt')];
+  const pts=nodes.map(p=>{ const lat=+p.getAttribute('lat'), lng=+p.getAttribute('lon');
+    const te=p.getElementsByTagName('time')[0]; const t=te? Date.parse(te.textContent) : null;
+    return (isFinite(lat)&&isFinite(lng)&&t)? {t, lat, lng} : null; }).filter(Boolean);
+  if(pts.length<2){ alert('時刻つきの軌跡が足りない（GPSロガーで「時刻を記録」をONにしてGPX書き出しして）'); return; }
+  pts.sort((a,b)=>a.t-b.t);
+  const date=gpxShiftDate(pts[0].t);
+  if(TRACKS[date] && !confirm(date+' には既に乗務記録がある。置き換える？')) return;
+  TRACKS[date]={points:pts, startT:pts[0].t, endT:pts[pts.length-1].t};
+  saveTracks(); renderShiftList();
+  if(curTab==='data') renderDataTab();
+  alert(`GPXを取り込んだ：${date}・${pts.length}点・約${trackKm(pts).toFixed(1)}km`);
+}
+function placeLoc(p, recenter){
+  initMap(); if(!map) return;
+  const ll=[p.coords.latitude,p.coords.longitude];
+  if(locLayer) map.removeLayer(locLayer);
+  locLayer=L.circle(ll,{radius:p.coords.accuracy||120, color:cv('--s8'), weight:1, fillColor:cv('--s8'), fillOpacity:.08}).addTo(map);
+  if(headMarker) map.removeLayer(headMarker);
+  headMarker=L.marker(ll,{icon:L.divIcon({className:'loc-ico', html:'<div class="arr">▲</div>', iconSize:[26,26], iconAnchor:[13,13]}), interactive:false}).addTo(map);
+  updateArrow();
+  if(recenter) map.setView(ll, Math.max(map.getZoom(),15));
+}
+function doLocate(recenter){
+  if(!navigator.geolocation){ alert('この端末では位置情報が使えない'); return; }
+  const st=document.getElementById('gcStatus'); if(st) st.textContent='現在地を取得中…';
+  navigator.geolocation.getCurrentPosition(p=>{ if(st) st.textContent=''; placeLoc(p, recenter!==false); },
+    err=>{ if(st) st.textContent=''; alert('現在地の取得に失敗: '+err.message); },
+    {enableHighAccuracy:true, timeout:10000, maximumAge:8000});
+}
+async function toggleOrient(){
+  if(orientFollow){   // OFF
+    orientFollow=false;
+    if(orientHandler){ window.removeEventListener('deviceorientationabsolute',orientHandler,true); window.removeEventListener('deviceorientation',orientHandler,true); orientHandler=null; }
+    if(watchId!=null && navigator.geolocation){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+    setBearingSafe(0); updateArrow(); updateMapCtl();
+    return;
+  }
+  // ON — 端末の向きに合わせて地図を回す
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+      const res=await DeviceOrientationEvent.requestPermission();   // iOSは許可が要る(ボタン操作から呼ぶ)
+      if(res!=='granted'){ alert('方位センサーの利用が許可されなかった'); return; }
+    }
+  }catch(e){}
+  orientFollow=true; orientHandler=onHeading;
+  window.addEventListener('deviceorientationabsolute',orientHandler,true);
+  window.addEventListener('deviceorientation',orientHandler,true);
+  if(!(map&&map.setBearing)) alert('地図回転ライブラリが読めなかったため、地図は北固定のまま。現在地の向き矢印だけ動きます。');
+  // 追従中は現在地を継続取得
+  doLocate(true);
+  if(watchId==null && navigator.geolocation && navigator.geolocation.watchPosition){
+    watchId=navigator.geolocation.watchPosition(p=>placeLoc(p,true), ()=>{}, {enableHighAccuracy:true, maximumAge:4000, timeout:15000});
+  }
+  updateMapCtl();
+}
+document.getElementById('locBtn').onclick=()=>doLocate(true);
+document.getElementById('oriBtn').onclick=toggleOrient;
+document.getElementById('fsBtn').onclick=toggleFullscreen;
+document.getElementById('shiftBtn').onclick=()=> recOn? stopShift() : startShift(false);
+document.getElementById('pickOk').onclick=pickConfirm;
+document.getElementById('pickClose').onclick=closePick;
+document.getElementById('copyBiz').onclick=()=>{ if(copyPending) copyDaysData(copyPending,false); document.getElementById('copyModal').style.display='none'; };
+document.getElementById('copyBizEv').onclick=()=>{ if(copyPending) copyDaysData(copyPending,true); document.getElementById('copyModal').style.display='none'; };
+document.getElementById('copyCancel').onclick=()=>{ document.getElementById('copyModal').style.display='none'; };
+document.getElementById('gpxBtn').onclick=()=>document.getElementById('gpxInput').click();
+document.getElementById('gpxInput').onchange=e=>{ const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>{ importGpxText(String(r.result)); e.target.value=''; }; r.readAsText(f); };
+document.addEventListener('click',e=>{ const p=document.getElementById('shiftPop');
+  if(!p||p.style.display==='none') return;
+  if(e.target.closest('#shiftPop')||e.target.closest('.shiftChip')) return; p.style.display='none'; });
+document.querySelectorAll('.ftype').forEach(c=>c.onchange=()=>{
+  state.types=new Set([...document.querySelectorAll('.ftype:checked')].map(x=>x.value));
+  renderCurrent();
+});
+document.getElementById('fSeason').onchange=e=>{ state.season=e.target.value; renderCurrent(); };
+document.getElementById('fWeather').onchange=e=>{ state.weather=e.target.value; renderCurrent(); };
+document.getElementById('fWday').onchange=e=>{ state.wday=e.target.value; renderCurrent(); };
+// シーズン比較：アイテム追加（期間／シーズン・無制限）
+document.getElementById('cmpAddBtn').onclick=()=>{ const p=document.getElementById('cmpAddPop');
+  p.style.display = p.style.display==='none'?'block':'none'; };
+document.getElementById('cmpAddSeason').onclick=()=>{ cmpList.push({type:'season', name:''}); document.getElementById('cmpAddPop').style.display='none'; renderCmpList(); renderCurrent(); };
+document.getElementById('cmpAddPeriod').onclick=()=>{ cmpList.push({type:'period', start:'', end:''}); document.getElementById('cmpAddPop').style.display='none'; renderCmpList(); renderCurrent(); };
+document.addEventListener('click',e=>{ const p=document.getElementById('cmpAddPop');
+  if(!p||p.style.display==='none') return;
+  if(e.target.closest('#cmpAddPop')||e.target.closest('#cmpAddBtn')) return; p.style.display='none'; });
+// 出庫時間フィルタ（0〜23時。指定なし＝全部）
+(function(){
+  const opts='<option value="">指定なし</option>'+Array.from({length:24},(_,h)=>`<option value="${h}">${h}時</option>`).join('');
+  const f=document.getElementById('fShukkoFrom'), t=document.getElementById('fShukkoTo');
+  f.innerHTML=opts; t.innerHTML=opts;
+  f.onchange=e=>{ state.shukkoFrom=e.target.value; renderCurrent(); };
+  t.onchange=e=>{ state.shukkoTo=e.target.value; renderCurrent(); };
+})();
+segWire('fOutlier','o',v=>{ state.outlier=v; renderCurrent(); });
+document.getElementById('fFrom').onchange=e=>{ state.from=e.target.value; renderCurrent(); };
+document.getElementById('fTo').onchange=e=>{ state.to=e.target.value; renderCurrent(); };
+document.getElementById('fClear').onclick=()=>{ state.from=''; state.to='';
+  document.getElementById('fFrom').value=''; document.getElementById('fTo').value=''; renderCurrent(); };
+
+/* ---------- 乗務日カレンダー（複数選択） ---------- */
+let calYM=null;
+function latestMonthStr(){ const ms=DB.map(d=>d.date.slice(0,7)).sort(); return ms.length? ms[ms.length-1] : todayStr().slice(0,7); }
+function updateCalInfo(){
+  const info=document.getElementById('calInfo'), cl=document.getElementById('calClear');
+  if(state.dates.size){ info.textContent=state.dates.size+'日を選択中'; cl.style.display=''; }
+  else { info.textContent='全日'; cl.style.display='none'; }
+}
+function renderCal(){
+  const pop=document.getElementById('calPop');
+  const {y,m}=calYM, mk=`${y}-${String(m).padStart(2,'0')}`;
+  const worked=new Set(DB.filter(d=>d.date.slice(0,7)===mk).map(d=>d.date));
+  const startDow=(new Date(y,m-1,1).getDay()+6)%7;      // 月曜始まり
+  const dim=new Date(y,m,0).getDate();
+  let cells='';
+  for(let i=0;i<startDow;i++) cells+='<div class="cal-cell cal-empty"></div>';
+  for(let d=1; d<=dim; d++){
+    const ds=`${mk}-${String(d).padStart(2,'0')}`;
+    const work=worked.has(ds), sel=state.dates.has(ds);
+    cells+=`<div class="cal-cell ${work?'work':'off'}${sel?' sel':''}" data-d="${work?ds:''}">${d}</div>`;
+  }
+  pop.innerHTML=`
+    <div class="cal-head">
+      <button class="cal-nav" data-nav="-1">‹</button>
+      <b>${y}年${m}月</b>
+      <button class="cal-nav" data-nav="1">›</button>
+    </div>
+    <div class="cal-dow">${['月','火','水','木','金','土','日'].map(w=>`<span>${w}</span>`).join('')}</div>
+    <div class="cal-grid">${cells}</div>
+    <div class="cal-foot">
+      <span class="small muted">${state.dates.size? state.dates.size+'日 選択中':'乗務日をタップ（複数可）'}</span>
+      <span style="flex:1"></span>
+      <button class="icon-btn" id="calAll" style="padding:2px 8px">今月すべて</button>
+      <button class="icon-btn" id="calNone" style="padding:2px 8px">全解除</button>
+    </div>`;
+  pop.querySelectorAll('.cal-nav').forEach(b=>b.onclick=()=>{ let mm=calYM.m+ +b.dataset.nav, yy=calYM.y; if(mm<1){mm=12;yy--;} if(mm>12){mm=1;yy++;} calYM={y:yy,m:mm}; renderCal(); });
+  pop.querySelectorAll('.cal-cell.work').forEach(c=>c.onclick=()=>{ const ds=c.dataset.d; if(!ds) return;
+    if(state.dates.has(ds)) state.dates.delete(ds); else state.dates.add(ds); renderCal(); updateCalInfo(); renderCurrent(); });
+  pop.querySelector('#calAll').onclick=()=>{ worked.forEach(ds=>state.dates.add(ds)); renderCal(); updateCalInfo(); renderCurrent(); };
+  pop.querySelector('#calNone').onclick=()=>{ state.dates.clear(); renderCal(); updateCalInfo(); renderCurrent(); };
+}
+function openCal(){
+  const pop=document.getElementById('calPop');
+  if(pop.style.display!=='none'){ pop.style.display='none'; return; }
+  if(!calYM){ const p=latestMonthStr().split('-'); calYM={y:+p[0], m:+p[1]}; }
+  pop.style.display='block'; renderCal();
+}
+document.getElementById('calBtn').onclick=openCal;
+document.getElementById('calClear').onclick=()=>{ state.dates.clear(); updateCalInfo();
+  const pop=document.getElementById('calPop'); if(pop.style.display!=='none') renderCal(); renderCurrent(); };
+document.addEventListener('click',e=>{ const pop=document.getElementById('calPop');
+  if(pop.style.display==='none') return;
+  if(e.target.closest('#calPop')||e.target.closest('#calBtn')||e.target.closest('#calClear')) return;
+  pop.style.display='none'; });
+// 乗務日カレンダー：DBに無い日付を選択から外し、表示を更新（データ取り込み/削除後に呼ぶ）
+function refreshDateSelector(){
+  [...state.dates].forEach(dt=>{ if(!DB.some(d=>d.date===dt)) state.dates.delete(dt); });
+  updateCalInfo();
+  const pop=document.getElementById('calPop');
+  if(pop && pop.style.display!=='none'){ if(calYM){ const p=latestMonthStr().split('-'); } renderCal(); }
+}
+function refreshSeasonSelectors(){
+  const names=[...new Set(SEASONS.map(s=>s.name))];
+  const fs=document.getElementById('fSeason');
+  const cur=fs.value;
+  fs.innerHTML='<option value="">全期間</option>'+names.map(n=>`<option>${esc(n)}</option>`).join('');
+  fs.value=cur;
+  // シーズン比較：消えたシーズンを指すアイテムは空にして、チップを再描画
+  cmpList.forEach(it=>{ if(it.type==='season' && !names.includes(it.name)) it.name=''; });
+  renderCmpList();
+}
+
+/* ---------- シーズン追加・編集（条件バーの「＋シーズン」ポップアップ） ---------- */
+document.getElementById('seaEditBtn').onclick=()=>{
+  const p=document.getElementById('seaPop');
+  if(p.style.display==='none'){ renderSeaList(); p.style.display='block'; } else p.style.display='none';
+};
+document.getElementById('seaPopAdd').onclick=()=>{
+  const name=document.getElementById('seaPopName').value.trim();
+  const s=document.getElementById('seaPopStart').value, e=document.getElementById('seaPopEnd').value;
+  if(!name||!s||!e){ alert('名前・開始・終了を入れて'); return; }
+  SEASONS.push({name, start:s, end:e, excludes:[]}); saveSeasons();
+  document.getElementById('seaPopName').value=''; document.getElementById('seaPopStart').value=''; document.getElementById('seaPopEnd').value='';
+  refreshSeasonSelectors(); renderSeaList(); renderCurrent();
+};
+document.addEventListener('click',e=>{ const p=document.getElementById('seaPop');
+  if(!p || p.style.display==='none') return;
+  if(e.target.closest('#seaPop')||e.target.closest('#seaEditBtn')) return;
+  p.style.display='none'; });
+
+/* ---------- データタブ ---------- */
+/* 汎用ミニカレンダー（インライン・複数選択）。avail=選択できる日付(関数), sel=選択Set, onChange=選択変化時 */
+function makeCal(elId, getAvail, sel, onChange){
+  let ym=null;
+  const latest=()=>{ const ms=[...getAvail()].map(d=>d.slice(0,7)).sort(); return ms.length?ms[ms.length-1]:todayStr().slice(0,7); };
+  function render(){
+    const el=document.getElementById(elId); if(!el) return;
+    if(!ym){ const p=latest().split('-'); ym={y:+p[0],m:+p[1]}; }
+    const {y,m}=ym, mk=`${y}-${String(m).padStart(2,'0')}`;
+    const avail=new Set([...getAvail()].filter(d=>d.slice(0,7)===mk));
+    const startDow=(new Date(y,m-1,1).getDay()+6)%7, dim=new Date(y,m,0).getDate();
+    let cells='';
+    for(let i=0;i<startDow;i++) cells+='<div class="cal-cell cal-empty"></div>';
+    for(let d=1;d<=dim;d++){ const ds=`${mk}-${String(d).padStart(2,'0')}`; const w=avail.has(ds),s=sel.has(ds);
+      cells+=`<div class="cal-cell ${w?'work':'off'} pick${s?' sel':''}" data-d="${ds}">${d}</div>`; }   // データ無しの日も選択可
+    el.innerHTML=`<div class="cal-head"><button class="cal-nav" data-nav="-1">‹</button><b>${y}年${m}月</b><button class="cal-nav" data-nav="1">›</button></div>
+      <div class="cal-dow">${['月','火','水','木','金','土','日'].map(w=>`<span>${w}</span>`).join('')}</div>
+      <div class="cal-grid">${cells}</div>
+      <div class="cal-foot"><span class="small muted">${sel.size?sel.size+'日 選択中':'日をタップ（複数可）'}</span><span style="flex:1"></span>
+        <button class="icon-btn calAll" style="padding:2px 8px">今月すべて</button><button class="icon-btn calNone" style="padding:2px 8px">全解除</button></div>`;
+    el.querySelectorAll('.cal-nav').forEach(b=>b.onclick=()=>{ let mm=ym.m+ +b.dataset.nav, yy=ym.y; if(mm<1){mm=12;yy--;} if(mm>12){mm=1;yy++;} ym={y:yy,m:mm}; render(); });
+    el.querySelectorAll('.cal-cell.pick').forEach(c=>c.onclick=()=>{ const ds=c.dataset.d; if(!ds) return; if(sel.has(ds))sel.delete(ds); else sel.add(ds); render(); onChange(); });
+    el.querySelector('.calAll').onclick=()=>{ avail.forEach(ds=>sel.add(ds)); render(); onChange(); };
+    el.querySelector('.calNone').onclick=()=>{ sel.clear(); render(); onChange(); };
+  }
+  return { render, show(mk){ if(mk){ const p=mk.split('-'); ym={y:+p[0],m:+p[1]}; } } };
+}
+let dataSelDays=new Set(), evSelDays=new Set(), dayCal=null, evCal=null;
+function renderDataTab(){
+  if(!dayCal) dayCal=makeCal('dataDayCal', ()=>[...new Set([...DB.map(d=>d.date), ...Object.keys(TRACKS)])], dataSelDays, renderPastDays);
+  if(!evCal)  evCal =makeCal('dataEvCal', ()=>[...new Set(EVENTS.map(e=>e.date))], evSelDays, renderPastEvents);
+  [...dataSelDays].forEach(d=>{ if(!DB.some(x=>x.date===d)) dataSelDays.delete(d); });
+  [...evSelDays].forEach(d=>{ if(!EVENTS.some(x=>x.date===d)) evSelDays.delete(d); });
+  dayCal.render(); evCal.render();
+  renderPastDays(); renderPastEvents();
+}
+/* DBにその日が無ければ空の日を作って返す（データ無しの日を選んで入力するため） */
+function ensureDay(date){
+  let d=DB.find(x=>x.date===date);
+  if(!d){ d={date, rides:[]}; DB.push(d); DB.sort((a,b)=>a.date<b.date?-1:1);
+    refreshDateSelector(); if(dayCal) dayCal.render(); }
+  return d;
+}
+/* 過去の日報：カレンダーで選んだ日だけ編集リスト表示（データ無しの日は空フォーム） */
+function renderPastDays(){
+  const list=document.getElementById('dataDayList'); if(!list) return;
+  const dc=document.getElementById('dayCount'); if(dc) dc.textContent='登録 '+DB.length+'日';
+  if(!dataSelDays.size){ list.innerHTML='<p class="small muted">カレンダーで日を選ぶと、その日のデータが出る（データが無い日も選べる）。</p>'; return; }
+  const days=[...dataSelDays].sort((a,b)=>a<b?1:-1).map(dt=> DB.find(d=>d.date===dt) || {date:dt, rides:[], _new:true});
+  renderDayCards(list, days);
+}
+/* 指定日のデータをコピー（営業だけ / イベントも を選ぶ） */
+function copyDaysData(dates, withEvents){
+  const days=DB.filter(d=>dates.includes(d.date)).map(d=>{ const c=Object.assign({},d); delete c._new; return c; });
+  const payload = withEvents ? {days, events:EVENTS.filter(e=>dates.includes(e.date))} : days;
+  const txt=JSON.stringify(payload,null,2);
+  const n=days.length, en=withEvents?payload.events.length:0;
+  navigator.clipboard.writeText(txt).then(
+    ()=>alert(`コピーした：${n}日分${withEvents?'＋イベント'+en+'件':'（営業だけ）'}`),
+    ()=>{ prompt('コピーできなかったので、ここを長押しでコピー', txt); });
+}
+let copyPending=null;
+function askAndCopy(dates, label){
+  dates=[...new Set(dates)].filter(dt=>DB.some(d=>d.date===dt));
+  if(!dates.length){ alert('コピーする営業データが無い'); return; }
+  copyPending=dates;
+  document.getElementById('copyModalInfo').textContent=`${label}（${dates.length}日分）`;
+  document.getElementById('copyModal').style.display='flex';
+}
+function renderDayCards(list, days){
+  list.innerHTML=days.map(d=>{
+    const nf=(k,ph,val,num)=>`<input class="numf" data-date="${d.date}" data-k="${k}" ${num?'type="number"':'type="text"'} placeholder="${ph}" value="${esc(val==null?'':val)}" style="width:${num?90:76}px">`;
+    const nums=`<div class="ride-edit num-row">
+      <span class="small" style="min-width:88px">基本データ</span>
+      <label class="small">出庫 ${nf('shukko','13:07',d.shukko)}</label>
+      <label class="small">帰庫 ${nf('kiko','01:20',d.kiko)}</label>
+      <label class="small">営収 ${nf('uriage','',d.uriage,1)}</label>
+      <label class="small">ハンドル ${nf('handle','14:20',d.handle)}</label>
+      <label class="small">乗車数 ${nf('kaisu','',d.kaisu,1)}</label>
+      <label class="small">実車 ${nf('jissha','',d.jissha,1)}</label>
+      <label class="small">走行 ${nf('soukou','',d.soukou,1)}</label>
+    </div>`;
+    const wsel=nums+`<div class="ride-edit"><span class="small" style="min-width:88px">天候</span>
+      <select class="wsel" data-date="${d.date}">
+        <option value="">未設定</option>
+        ${['晴れ','曇り','雨','雪'].map(w=>`<option ${d.weather===w?'selected':''}>${w}</option>`).join('')}
+      </select></div>`;
+    const dnote=`<div class="ride-edit"><span class="small" style="min-width:88px">営業メモ</span>
+      <textarea class="dn" data-date="${d.date}" placeholder="この営業についての覚え書き（道路・天気・イベント・気づき など）" style="flex:1; min-width:200px; min-height:46px; resize:vertical">${esc(d.note)}</textarea></div>`;
+    const tr=shiftObj(d.date);
+    const trBlock = (tr&&tr.points&&tr.points.length) ?
+      `<div class="ride-edit" style="align-items:flex-start"><span class="small" style="min-width:88px">乗務記録</span><div id="trk_${d.date}" style="flex:1; min-width:240px"></div></div>` : '';
+    const runBlock=`<div class="ride-edit" style="align-items:flex-start"><span class="small" style="min-width:88px">稼働時間</span><div id="run_${d.date}" style="flex:1; min-width:220px"></div></div>`;
+    const eigBlock=`<div class="ride-edit" style="align-items:flex-start"><span class="small" style="min-width:88px">営業</span><div class="eigyo-add" data-date="${d.date}" style="flex:1; min-width:260px"></div></div>`;
+    const rides=wsel+dnote+trBlock+runBlock+eigBlock+(d.rides||[]).map((r,i)=>{
+      const kuten=isKuten(r);
+      return `<div class="ride-edit" data-date="${d.date}" data-i="${i}">
+        <span class="small" style="min-width:88px">${r.on}〜${r.off}${kuten?' <span class="pill">空転</span>':''}</span>
+        <span class="small" style="flex:1; min-width:150px">${shortAddr(r.from)}→${shortAddr(r.to)}</span>
+        <span class="small" style="min-width:96px">${fmtYen(+r.fare||0)} ${r.type||''}</span>
+        <label class="small"><input type="checkbox" class="ol" ${r.outlier?'checked':''}> 外れ値</label>
+        <select class="cat" style="min-width:130px" title="客カテゴリ">${catOptions(r.cat)}<option value="__new__">＋新規カテゴリ…</option></select>
+        <input type="text" class="mm" placeholder="メモ" value="${esc(r.memo)}" style="flex:2; min-width:150px">
+      </div>`;
+    }).join('');
+    return `<details class="day-det"${d._new?'':' '}><summary>${d.date}(${wdayOf(d.date)})${d.weather?' ・'+d.weather:''}${d._new?' <span class="muted small">(データ無し)</span>':''}${d.note?' 📝':''} — 営収${fmtYen(+d.uriage||0)} / ${(d.rides||[]).length}乗車 &nbsp;<button class="daycopy" data-d="${d.date}">コピー</button> <button class="unsel" data-d="${d.date}">選択解除</button> <button class="del" data-d="${d.date}">削除</button></summary>${rides}</details>`;
+  }).join('');
+  days.forEach(d=>{ renderRunEditor(d.date); renderEigyoAdd(d.date); renderTrackEditor(d.date); });
+  list.querySelectorAll('.wsel').forEach(sel=>{ sel.onchange=e=>{ const day=ensureDay(sel.dataset.date); day.weather=e.target.value; save(); renderPastDays(); renderCurrent(); }; });
+  // 営業メモ（その日の営業まるごとに対するメモ）
+  list.querySelectorAll('.dn').forEach(t=>{ t.onchange=e=>{ const day=ensureDay(t.dataset.date); day.note=e.target.value.trim(); save(); renderCurrent(); }; });
+  // 1日ぶんコピー
+  list.querySelectorAll('.daycopy').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); askAndCopy([b.dataset.d], b.dataset.d); });
+  // 選択解除（データは消さずにリストから外す）
+  list.querySelectorAll('.unsel').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); dataSelDays.delete(b.dataset.d); renderDataTab(); });
+  // 削除
+  list.querySelectorAll('.del').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); if(confirm(b.dataset.d+' を削除?')){ DB=DB.filter(x=>x.date!==b.dataset.d); dataSelDays.delete(b.dataset.d); save(); refreshDateSelector(); renderDataTab(); renderCurrent(); } });
+  // 外れ値・メモ編集
+  list.querySelectorAll('.ride-edit').forEach(row=>{
+    const date=row.dataset.date, i=+row.dataset.i;
+    const day=DB.find(x=>x.date===date); if(!day) return;
+    const r=day.rides[i];
+    row.querySelector('.ol').onchange=e=>{ r.outlier=e.target.checked; save(); };
+    row.querySelector('.mm').onchange=e=>{ r.memo=e.target.value.trim(); save(); };
+    const cs=row.querySelector('.cat');
+    if(cs) cs.onchange=e=>{
+      const v=e.target.value;
+      if(v==='__new__'){
+        const name=(prompt('新しいカテゴリ名（例: 台風客 / ○○イベント終わり客 / 電車遅延客）')||'').trim();
+        if(name){ addCat(name); r.cat=name; } // マスターに無ければ追加して割当
+        save(); renderPastDays(); refreshCatFilter();      // 選択肢を更新
+      }else{
+        r.cat=v; save();
+        if(curTab==='map') renderMap();
+      }
+    };
+  });
+  // 基本データ（出庫・営収・ハンドル・乗車数・実車・走行）の修正
+  list.querySelectorAll('.numf').forEach(inp=>inp.onchange=()=>{
+    const day=ensureDay(inp.dataset.date);
+    const k=inp.dataset.k;
+    if(inp.type==='number'){ const v=inp.value.trim(); day[k]= v===''?0:(+v||0); }
+    else day[k]=inp.value.trim();
+    save(); renderCurrent();
+  });
+}
+/* 稼働時間（実車/空車/迎車/回送）の区間エディタ。同日内で時間が重複しないか検証 */
+const RUN_STATES=[['jitsu','実車'],['kuusha','空車'],['gei','迎車'],['kaiso','回送']];
+function runOverlaps(run){
+  const segs=[];
+  RUN_STATES.forEach(([k])=>(run[k]||[]).forEach(iv=>{ if(iv&&iv[0]&&iv[1]){ let a=shiftMin(toMin(iv[0])), b=shiftMin(toMin(iv[1])); if(b<=a) b+=1440; segs.push([a,b]); } }));
+  segs.sort((x,y)=>x[0]-y[0]);
+  for(let i=1;i<segs.length;i++){ if(segs[i][0]<segs[i-1][1]) return true; }
+  return false;
+}
+/* 時:分を選ぶプルダウン（入力ではなく選択） */
+function hmSelect(k,j,f,val){
+  const [h,m]=String(val||'').split(':');
+  const hop='<option value="">時</option>'+Array.from({length:24},(_,i)=>`<option value="${i}" ${(val&&+h===i)?'selected':''}>${String(i).padStart(2,'0')}</option>`).join('');
+  const mop='<option value="">分</option>'+Array.from({length:60},(_,i)=>`<option value="${i}" ${(val&&+m===i)?'selected':''}>${String(i).padStart(2,'0')}</option>`).join('');
+  return `<select class="rsel" data-k="${k}" data-j="${j}" data-f="${f}" data-p="h">${hop}</select><span class="muted small">:</span><select class="rsel" data-k="${k}" data-j="${j}" data-f="${f}" data-p="m">${mop}</select>`;
+}
+function renderRunEditor(date){
+  const box=document.getElementById('run_'+date); if(!box) return;
+  const day=DB.find(x=>x.date===date); const run=(day&&day.run)||{};
+  box.innerHTML=RUN_STATES.map(([k,label])=>{
+    const ivs=run[k]||[];
+    const rows=ivs.map((iv,j)=>`<span class="run-iv">${hmSelect(k,j,0,iv[0])}<span class="muted small">〜</span>${hmSelect(k,j,1,iv[1])}<button class="runDel" data-k="${k}" data-j="${j}">×</button></span>`).join('');
+    return `<div style="margin:5px 0"><span class="run-tag ${k}">${label}</span>${rows||'<span class="muted small">なし</span>'} <button class="runAdd icon-btn" data-k="${k}" style="padding:1px 8px">＋</button></div>`;
+  }).join('');
+  box.querySelectorAll('.runAdd').forEach(b=>b.onclick=()=>{ const d=ensureDay(date); d.run=d.run||{}; (d.run[b.dataset.k]=d.run[b.dataset.k]||[]).push(['','']); save(); renderRunEditor(date); });
+  box.querySelectorAll('.runDel').forEach(b=>b.onclick=()=>{ const d=DB.find(x=>x.date===date); if(!d||!d.run||!d.run[b.dataset.k]) return; d.run[b.dataset.k].splice(+b.dataset.j,1); save(); renderRunEditor(date); renderCurrent(); });
+  box.querySelectorAll('.rsel').forEach(sel=>sel.onchange=()=>{
+    const d=ensureDay(date); d.run=d.run||{}; const k=sel.dataset.k, j=+sel.dataset.j, f=+sel.dataset.f;
+    d.run[k]=d.run[k]||[]; d.run[k][j]=d.run[k][j]||['',''];
+    const hSel=box.querySelector(`.rsel[data-k="${k}"][data-j="${j}"][data-f="${f}"][data-p="h"]`);
+    const mSel=box.querySelector(`.rsel[data-k="${k}"][data-j="${j}"][data-f="${f}"][data-p="m"]`);
+    const hv=hSel.value;                                   // 時を選べば分は未選択なら00扱い
+    const val = hv!=='' ? `${String(+hv).padStart(2,'0')}:${String(+(mSel.value||0)).padStart(2,'0')}` : '';
+    const old=d.run[k][j][f]; d.run[k][j][f]=val;
+    if(runOverlaps(d.run)){ alert('その時間は他の区間と重なってる。別の時間にして。'); d.run[k][j][f]=old; renderRunEditor(date); return; }
+    save(); renderCurrent();
+  });
+}
+/* ---------- 営業（乗車）を住所/地図で追加（JSONを使わず） ---------- */
+async function gsiSearch(q){   // 住所候補
+  try{ const res=await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(q));
+    const j=await res.json();
+    return (j||[]).filter(x=>x.geometry&&x.geometry.coordinates).map(x=>({title:(x.properties&&x.properties.title)||q, lng:x.geometry.coordinates[0], lat:x.geometry.coordinates[1]}));
+  }catch(e){ return []; }
+}
+async function gsiReverse(lat,lng){   // 座標→だいたいの住所（丁目名）
+  try{ const r=await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${lat}&lon=${lng}`);
+    const j=await r.json(); const nm=j&&j.results&&j.results.lv01Nm; return (nm&&nm!=='-')?nm:null;
+  }catch(e){ return null; }
+}
+function renderEigyoAdd(date){
+  const box=document.querySelector(`.eigyo-add[data-date="${date}"]`); if(!box) return;
+  box.innerHTML=`<div class="eig-grid">
+    <label class="small">乗車 <span class="ehm" data-k="on"></span></label>
+    <label class="small">降車 <span class="ehm" data-k="off"></span></label>
+    <div class="eig-ac"><input type="text" class="eaddr" data-f="from" placeholder="乗車地の住所"><button class="icon-btn emap" data-f="from" style="padding:2px 7px">🗺地図</button><div class="ac-list"></div></div>
+    <div class="eig-ac"><input type="text" class="eaddr" data-f="to" placeholder="降車地の住所"><button class="icon-btn emap" data-f="to" style="padding:2px 7px">🗺地図</button><div class="ac-list"></div></div>
+    <label class="small">料金 <input type="number" class="efare" placeholder="0" style="width:84px"></label>
+    <select class="etype"><option>アプリ</option><option>無線</option><option>流し</option></select>
+    <input type="text" class="epay" placeholder="支払(任意)" style="width:110px">
+    <button class="icon-btn eadd" style="padding:3px 10px">営業を追加</button></div>`;
+  box.querySelector('.ehm[data-k="on"]').innerHTML=hmSelPlain('eon_'+date,'');
+  box.querySelector('.ehm[data-k="off"]').innerHTML=hmSelPlain('eoff_'+date,'');
+  box.querySelectorAll('.eaddr').forEach(inp=>{
+    let timer=null;
+    inp.oninput=()=>{ inp.dataset.lat=''; inp.dataset.lng='';      // 手入力したら確定座標を外す（追加時に再検索）
+      clearTimeout(timer); const q=inp.value.trim(); const list=inp.parentNode.querySelector('.ac-list');
+      if(q.length<2){ list.innerHTML=''; return; }
+      timer=setTimeout(async()=>{ const cands=await gsiSearch(q);
+        list.innerHTML=cands.slice(0,6).map(c=>`<div class="ac-item" data-lat="${c.lat}" data-lng="${c.lng}">${esc(c.title)}</div>`).join('');
+        list.querySelectorAll('.ac-item').forEach(it=>it.onclick=()=>{ inp.value=it.textContent; inp.dataset.lat=it.dataset.lat; inp.dataset.lng=it.dataset.lng; list.innerHTML=''; });
+      },300);
+    };
+    inp.onblur=()=>setTimeout(()=>{ const l=inp.parentNode.querySelector('.ac-list'); if(l) l.innerHTML=''; },200);
+  });
+  box.querySelectorAll('.emap').forEach(b=>b.onclick=()=>openPickMap(date, b.dataset.f));
+  box.querySelector('.eadd').onclick=()=>addEigyo(date);
+}
+async function addEigyo(date){
+  const box=document.querySelector(`.eigyo-add[data-date="${date}"]`); if(!box) return;
+  const fromI=box.querySelector('.eaddr[data-f="from"]'), toI=box.querySelector('.eaddr[data-f="to"]');
+  const from=fromI.value.trim(), to=toI.value.trim();
+  if(!from){ alert('乗車地を入れて（住所入力か🗺地図で選択）'); return; }
+  async function coordOf(inp){
+    if(inp.dataset.lat) return [+inp.dataset.lat, +inp.dataset.lng];
+    const v=inp.value.trim(); if(!v) return null;
+    const c=await gsi(v); return c? [c[1], c[0]] : 'NF';   // gsiは[lng,lat]
+  }
+  const fc=await coordOf(fromI); if(fc==='NF'){ alert('乗車地の住所が見つからない：'+from); return; }
+  const tc=await coordOf(toI);   if(tc==='NF'){ alert('降車地の住所が見つからない：'+to); return; }
+  const day=ensureDay(date); day.rides=day.rides||[];
+  const ride={ type:box.querySelector('.etype').value, on:getHmSel('eon_'+date), off:getHmSel('eoff_'+date),
+    from, to, pay:box.querySelector('.epay').value.trim(), fare:+box.querySelector('.efare').value||0 };
+  if(fc){ ride.fromLat=fc[0]; ride.fromLng=fc[1]; if(from) GEO[from]=[fc[1],fc[0]]; }
+  if(tc){ ride.toLat=tc[0]; ride.toLng=tc[1]; if(to) GEO[to]=[tc[1],tc[0]]; }
+  day.rides.push(ride);
+  day.rides.sort((a,b)=> shiftMin(toMin(a.on))-shiftMin(toMin(b.on)) || 0);
+  save(); saveGeo(); renderPastDays(); renderCurrent();
+}
+/* データタブの乗務記録：開始/終了の編集・削除・地図で見る */
+function renderTrackEditor(date){
+  const box=document.getElementById('trk_'+date); if(!box) return;
+  const s=shiftObj(date);
+  if(!s||!s.points||!s.points.length){ box.innerHTML='<span class="small muted">録跡なし</span>'; return; }
+  box.innerHTML=`<span class="small">🚕 ${s.points.length}点 ・ ${trackKm(s.points).toFixed(1)}km <span class="muted">(${s.archived?'保存済み':'未保存'})</span></span>
+    <span class="small" style="margin-left:8px">開始 <span id="trkSsel_${date}"></span></span>
+    <span class="small" style="margin-left:6px">終了 <span id="trkEsel_${date}"></span></span>
+    <button class="icon-btn trMap" style="padding:2px 8px; margin-left:6px">🗺地図で見る</button>
+    <button class="icon-btn trDel" style="padding:2px 8px; color:var(--s8)">削除</button>`;
+  document.getElementById('trkSsel_'+date).innerHTML=hmSelPlain('trkS_'+date, tHM(s.startT));
+  document.getElementById('trkEsel_'+date).innerHTML=hmSelPlain('trkE_'+date, tHM(s.endT));
+  box.querySelectorAll('.hmsel').forEach(x=>x.onchange=()=>{
+    const st=getHmSel('trkS_'+date), en=getHmSel('trkE_'+date); if(!st||!en) return;
+    s.startT=hmToShiftMs(date, st, null); s.endT=hmToShiftMs(date, en, hm2min(st)); saveTracks();
+  });
+  box.querySelector('.trMap').onclick=()=>openTrackOnMap(date);
+  box.querySelector('.trDel').onclick=()=>{ if(confirm(date+' の乗務記録を削除する？')){ delete TRACKS[date]; saveTracks(); renderPastDays(); renderCurrent(); } };
+}
+function openTrackOnMap(date){
+  state.dates=new Set([date]); updateCalInfo(); mapMode='day'; curTab='map';
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab==='map'));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-map'));
+  document.getElementById('globalFilters').style.display='flex';
+  document.querySelectorAll('#mapMode button').forEach(x=>x.classList.toggle('active',x.dataset.m==='day'));
+  renderCurrent();
+  setTimeout(()=>{ if(map){ map.invalidateSize(); } renderMap(); },80);
+  window.scrollTo(0,0);
+}
+/* 地図ピッカー */
+let pickMap=null, pickMarker=null, pickTarget=null;
+function openPickMap(date, field){
+  pickTarget={date, field};
+  document.getElementById('pickTitle').textContent = field==='from'?'乗車地を地図で選ぶ':'降車地を地図で選ぶ';
+  const m=document.getElementById('pickModal'); m.style.display='flex';
+  const inp=document.querySelector(`.eigyo-add[data-date="${date}"] .eaddr[data-f="${field}"]`);
+  setTimeout(()=>{
+    if(!window.L){ document.getElementById('pickAddr').textContent='地図を読み込めなかった'; return; }
+    if(!pickMap){ pickMap=L.map('pickMap').setView([35.68,139.76],13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(pickMap);
+      pickMap.on('click',e=>setPickMarker(e.latlng.lat, e.latlng.lng, true));
+    }
+    pickMap.invalidateSize();
+    if(pickMarker){ pickMap.removeLayer(pickMarker); pickMarker=null; }
+    document.getElementById('pickAddr').textContent='地図をタップしてピンを置く（ドラッグで微調整）';
+    if(inp && inp.dataset.lat){ setPickMarker(+inp.dataset.lat, +inp.dataset.lng, true); pickMap.setView([+inp.dataset.lat,+inp.dataset.lng],16); }
+  },90);
+}
+function setPickMarker(lat,lng,rev){
+  if(!pickMap || !window.L) return;
+  if(!pickMarker){ pickMarker=L.marker([lat,lng],{draggable:true}).addTo(pickMap);
+    pickMarker.on('dragend',()=>{ const p=pickMarker.getLatLng(); reverseLabel(p.lat,p.lng); }); }
+  else pickMarker.setLatLng([lat,lng]);
+  if(rev) reverseLabel(lat,lng);
+}
+async function reverseLabel(lat,lng){
+  const el=document.getElementById('pickAddr'); if(el) el.textContent='住所を取得中…';
+  const a=await gsiReverse(lat,lng);
+  if(el) el.textContent = a || `地点 (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+  el.dataset.lat=lat; el.dataset.lng=lng; el.dataset.addr=a||'';
+}
+function pickConfirm(){
+  const el=document.getElementById('pickAddr');
+  if(!pickMarker || !pickTarget || !el.dataset.lat){ closePick(); return; }
+  const inp=document.querySelector(`.eigyo-add[data-date="${pickTarget.date}"] .eaddr[data-f="${pickTarget.field}"]`);
+  if(inp){ inp.value = el.dataset.addr || '(地図で選択)'; inp.dataset.lat=el.dataset.lat; inp.dataset.lng=el.dataset.lng; }
+  closePick();
+}
+function closePick(){ document.getElementById('pickModal').style.display='none'; }
+document.getElementById('importBtn').onclick=async()=>{
+  let txt=document.getElementById('pasteBox').value.trim(); if(!txt) return;
+  let obj; try{ obj=JSON.parse(txt); }catch(e){ alert('JSONが読めない: '+e.message); return; }
+  let arr, evArr=null;
+  if(Array.isArray(obj)) arr=obj;
+  else if(obj && Array.isArray(obj.days)){ arr=obj.days; if(Array.isArray(obj.events)) evArr=obj.events; }  // {days,events}形式（コピー機能のイベント込み）
+  else arr=[obj];
+  let n=0, lastDate='';
+  arr.forEach(d=>{ if(!d.date) return; d.rides=d.rides||[];
+    DB=DB.filter(x=>x.date!==d.date); DB.push(d); dataSelDays.add(d.date); lastDate=d.date; n++; });
+  let en=0;
+  if(evArr){ evArr.forEach(o=>{ const ev=normEvent(o, o.date); if(ev){ EVENTS=EVENTS.filter(x=>x.id!==ev.id); EVENTS.push(ev); en++; } }); if(en){ saveEvents(); } }
+  DB.sort((a,b)=>a.date<b.date?-1:1); save();
+  document.getElementById('pasteBox').value='';
+  alert(n+'日'+(en?'＋イベント'+en+'件':'')+' 取り込んだ。座標を取得します。');
+  syncCatsFromRides(); saveCats(); refreshCatFilter();
+  if(dayCal && lastDate) dayCal.show(lastDate.slice(0,7));       // 入れた日を自動で選択表示
+  refreshDateSelector(); renderDataTab(); await geocodeAll(false); renderCurrent();
+};
+document.getElementById('copyBtn').onclick=()=>{
+  navigator.clipboard.writeText(JSON.stringify(DB,null,2)).then(()=>alert('全データをコピーした'));
+};
+// 過去の日報データ：選択中／期間／全部をコピー
+document.getElementById('copySel').onclick=()=>askAndCopy([...dataSelDays], '選択中');
+document.getElementById('copyAll').onclick=()=>askAndCopy(DB.map(d=>d.date), '全期間');
+document.getElementById('copyRange').onclick=()=>{
+  const f=document.getElementById('copyFrom').value, t=document.getElementById('copyTo').value;
+  if(!f||!t){ alert('期間の開始と終了を入れて'); return; }
+  const lo=f<t?f:t, hi=f<t?t:f;
+  askAndCopy(DB.filter(d=>d.date>=lo&&d.date<=hi).map(d=>d.date), `${lo}〜${hi}`);
+};
+// AIに日報写真を読ませてJSONを作らせる指示文
+// 別チャットのAIに、その日のイベントを集めてもらってJSONにする指示文
+const EV_AI_PROMPT=`あなたはタクシー運転手のために、指定した日・エリアのイベントを調べて、下のJSONだけを出力するアシスタントです。説明やコメントは書かず、JSONのみ出力してください。
+
+【やること】
+指定された日付とエリア（例：「2026-09-07 東京23区」）について、その日に開催されるイベント（ライブ・コンサート、スポーツ、花火、祭り、展示会・見本市、学会・大規模会議、周年パーティーや宴会、ホテルの大型宴会 など）をできるだけ集めて、JSONにする。タクシー需要（終演後・終電後の帰宅、会場への移動）に関係しそうなものを優先。
+
+【出力JSON】
+{
+  "date":"YYYY-MM-DD",
+  "events":[
+    { "name":"イベント名",
+      "venue":"会場名",
+      "address":"会場の住所（都道府県＋市区町村＋丁目番地、できるだけ詳しく）",
+      "open":"HH:MM",   // 開場（分かれば）
+      "start":"HH:MM",  // 開始・開演
+      "end":"HH:MM",    // 終了・終演（タクシー需要の山になる）
+      "capacity":数値,  // 動員・収容人数（規模。分かる範囲での概算でよい）
+      "taxiHot":true,   // 下の条件に当てはまるときだけ true（当てはまらなければ省略 or false）
+      "note":"補足（任意）" }
+  ]
+}
+
+【capacity（規模）の目安】おおよそで良い： 〜1000 / 1000〜3000 / 3000〜6000 / 6000〜1万 / 1万以上。
+
+【taxiHot（人数は少なくてもタクシー客が多そう）を true にする例】
+- 富裕層・VIPが集まる（高級ホテルの宴会・パーティー、周年・祝賀会、会員制イベント、高級店の集まり）
+- 終演・解散が終電後〜深夜になる（深夜公演、ディナーショー、長時間の宴会）
+- 公共交通が不便な会場、または雨天・悪天候で歩きたくない状況
+- 空港・新幹線発着に絡む集まり、接待・会食が多い業種のイベント
+- 高齢者・正装の参加者が多い（歩きたがらない）
+→ 人数が少なくても単価や台数が見込めるものは taxiHot:true。
+
+住所はできるだけ詳しく。確実でない推定は note に書く。JSON以外は絶対に出力しない。`;
+const AI_PROMPT=`あなたはタクシーの日報・営業履歴の写真を読み取って、下のJSONだけを出力するアシスタントです。説明やコメントは書かず、JSONのみ出力してください。
+
+写真は複数枚送られることがあります（例：「営業履歴」＝乗降地・時刻・料金 → rides用、「電子日報」＝空車/実車/迎車/回送の時間 → run用）。同じ乗務（同じ出庫日）の写真なら、まとめて1つのオブジェクトにしてください。
+
+1日分＝1オブジェクト（複数日あれば配列）。キー:
+- date: 出庫日 "YYYY-MM-DD"
+- shukko: 出庫時刻 "HH:MM"（営業所を出た時刻）
+- kiko: 帰庫時刻 "HH:MM"（営業所に戻った時刻。日跨ぎなら翌日の時刻でOK。例 "01:20"）
+- weather: "晴れ" | "曇り" | "雨" | "雪"（分かれば）
+- uriage: 営収(数値・税込)
+- handle: ハンドル時間 "HH:MM"（総稼働時間）
+- kaisu: 乗車回数(数値)
+- jissha: 実車(数値)
+- soukou: 走行(数値)
+- rides: 乗車の配列。各要素:
+  { "type":"アプリ"|"無線"|"流し", "on":"HH:MM"(乗車時刻), "off":"HH:MM"(降車時刻),
+    "from":"乗車地の住所", "to":"降車地の住所", "pay":"支払方法", "fare":料金(数値) }
+- run: 状態ごとに走っていた時間帯（タクシーの空車灯・メーターの状態）。
+  { "jitsu":[["HH:MM","HH:MM"], ...]  // 実車＝客を乗せてメーターを入れて走っていた時間
+    "kuusha":[...]                    // 空車＝客がいない状態で流して拾おうとしていた時間
+    "gei":[...]                       // 迎車＝アプリ/無線の配車で、客の所へ迎えに向かっていた時間
+    "kaiso":[...] }                   // 回送＝営業対象外で走っていた時間（休憩・食事・給油・車庫や営業所へ戻る移動・乗務終了に向けた移動など、客を乗せる気が無い走行）
+  ルール:
+  ・各区間は [開始時刻, 終了時刻]。
+  ・同じ日の中で、どの状態どうしも時間が重ならないようにする（ある瞬間は必ず1つの状態）。
+  ・実車(jitsu)の区間は rides の on〜off と一致させる。
+  ・出庫〜帰庫の間を、できるだけ jitsu/kuusha/gei/kaiso のどれかで埋める（分かる範囲でよい）。
+  ・電子日報に「〇時〜〇時」の時間帯が書いてあればそれを run に入れる。もし合計時間（例「空車 2時間30分」）しか書いていなくて、いつ走ったか特定できない状態は、無理に区間を作らず run は空（{}）のままにする。
+
+住所はできるだけ詳しく（都道府県＋市区町村＋丁目番地）。読めない項目は省略可。JSON以外は絶対に出力しない。`;
+document.getElementById('aiPromptBtn').onclick=()=>{
+  const b=document.getElementById('aiPromptBox');
+  navigator.clipboard.writeText(AI_PROMPT).then(()=>{},()=>{});
+  b.style.display = b.style.display==='none'?'':'none';
+  if(b.style.display!=='none') b.innerHTML=`<p class="small muted">コピーしたよ。日報の写真と一緒にAIに貼って使ってね。</p><textarea readonly style="min-height:260px">${esc(AI_PROMPT)}</textarea>`;
+};
+// データタブ：今日のイベントを入れる（日付はJSONのdate優先・無ければ今日）
+document.getElementById('evImportData').onclick=async()=>{
+  const txt=document.getElementById('evBoxData').value;
+  let fb=todayStr(); try{ const o=JSON.parse(txt); if(o && o.date) fb=String(o.date).slice(0,10); }catch(e){}
+  const n=await importEventsText(txt, fb);
+  if(n>=0){ document.getElementById('evBoxData').value='';
+    evSelDays.add(fb); if(evCal) evCal.show(fb.slice(0,7));     // 入れた日を自動で選択表示
+    renderDataTab(); }
+};
+document.getElementById('evAiCopyData').onclick=()=>{
+  const bx=document.getElementById('evAiBoxData');
+  navigator.clipboard.writeText(EV_AI_PROMPT).then(()=>{},()=>{});
+  bx.style.display = bx.style.display==='none'?'':'none';
+  if(bx.style.display!=='none') bx.innerHTML=`<p class="small muted">コピーした。別チャットのAIに貼って、その日のイベントを集めてもらってね（下のテキストを選んで手動コピーでもOK）。</p><textarea readonly style="min-height:300px">${esc(EV_AI_PROMPT)}</textarea>`;
+};
+
+/* ---------- 数値表示トグル ---------- */
+document.getElementById('valuesBtn').onclick=()=>{
+  showValues=!showValues;
+  document.getElementById('valuesBtn').textContent='123 数値'+(showValues?'ON':'OFF');
+  renderCurrent();
+};
+
+/* ---------- テーマ ---------- */
+document.getElementById('themeBtn').onclick=()=>{
+  const cur=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme', cur==='dark'?'light':'dark');
+  renderCurrent();
+};
+
+/* ============================================================
+   クラウド同期(Firebase) — 設定を入れると有効化
+   下の FIREBASE_CONFIG に、今の営収分析.html の中の
+   firebaseConfig をそのまま貼れば、スマホ↔PCで同期されます。
+   未設定の間はこの端末のローカル保存だけで動きます。
+   ============================================================ */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCjVXOMhuDPB0U-p2_FG3sraPjFvP_AQVU",
+  authDomain: "tokyo-75556.firebaseapp.com",
+  projectId: "tokyo-75556",
+  storageBucket: "tokyo-75556.firebasestorage.app",
+  messagingSenderId: "143590278758",
+  appId: "1:143590278758:web:3086b0b046376283b3cfa7"
+};
+const CLOUD_COLLECTION = 'eigyo_bunseki';
+async function initCloud(){
+  if(!FIREBASE_CONFIG) return;
+  const badge=document.getElementById('syncBadge');
+  try{
+    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
+    firebase.initializeApp(FIREBASE_CONFIG);
+    _fs=firebase.firestore();
+    const auth=firebase.auth();
+    badge.style.cursor='pointer';
+    badge.onclick=async ()=>{
+      const u=auth.currentUser;
+      if(u){ if(confirm((u.email||'このアカウント')+' からログアウトする?')) auth.signOut(); return; }
+      const provider=new firebase.auth.GoogleAuthProvider();
+      badge.textContent='同期: ログイン中…';
+      try{ await auth.signInWithPopup(provider); }
+      catch(e){
+        // ポップアップがブロックされたらリダイレクト方式に切替(スマホ向け)
+        try{ await auth.signInWithRedirect(provider); }
+        catch(e2){ alert('ログインできなかった: '+(e2&&e2.message||e2)); badge.textContent='🔑 ログイン'; }
+      }
+    };
+    auth.getRedirectResult().catch(()=>{});   // リダイレクトから戻ったとき用
+    auth.onAuthStateChanged(async u=>{
+      if(u){ badge.textContent='☁ 同期ON'; badge.title=(u.email||'')+' / タップでログアウト'; await cloudLoad(u.uid); }
+      else { badge.textContent='🔑 ログイン'; badge.title='タップでGoogleログイン'; }
+    });
+  }catch(e){ console.warn('cloud init failed', e); badge.textContent='同期: 接続失敗'; }
+}
+async function cloudLoad(uid){ _uid=uid;
+  try{ const doc=await _fs.collection(CLOUD_COLLECTION).doc(uid).get();
+    const d=doc.exists? doc.data():null;
+    // 中身が空のクラウドでこの端末のデータを消さない。日・イベントは両方を残す形で合流させる
+    if(d && Array.isArray(d.days) && d.days.length){
+      DB=mergeByKey(d.days, Array.isArray(DB)?DB:[], x=>x.date).sort((a,b)=>a.date<b.date?-1:1);
+      localStorage.setItem(LS_KEY,JSON.stringify(DB));
+      if(Array.isArray(d.seasons) && d.seasons.length){ SEASONS=d.seasons; SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; }); localStorage.setItem(LS_SEASON,JSON.stringify(SEASONS)); }
+      if(Array.isArray(d.events)){
+        EVENTS=mergeByKey(d.events, Array.isArray(EVENTS)?EVENTS:[], x=>x.id);
+        localStorage.setItem(LS_EVENT,JSON.stringify(EVENTS));
+      }
+      if(d.evopt){ EVOPT=Object.assign({},EVOPT_DEF,d.evopt); localStorage.setItem(LS_EVOPT,JSON.stringify(EVOPT)); }
+      if(Array.isArray(d.cats)){ d.cats.forEach(c=>{ if(c && !CATS.includes(c)) CATS.push(c); }); }
+      syncCatsFromRides(); localStorage.setItem(LS_CAT,JSON.stringify(CATS));
+      _cloudRead=true;
+      renderCurrent(); refreshSeasonSelectors(); refreshDateSelector(); refreshCatFilter();
+      pushCloud();                       // 合流した結果をクラウドにも戻す
+      geocodeAll(false); geocodeEvents(false);
+    } else {
+      _cloudRead=true;
+      pushCloud();   // クラウドがまだ空なら、この端末のデータを初期反映
+    }
+  }catch(e){ console.warn('cloudLoad', e); syncBadge('⚠ 読み込み失敗'); }
+  finally{ _cloudRead=true; }
+}
+/* 主(クラウド)を優先しつつ、片方にしか無いものは捨てない */
+function mergeByKey(primary, extra, keyOf){
+  const out=[], seen=new Set();
+  (primary||[]).forEach(x=>{ if(!x) return; const k=keyOf(x); if(k==null||seen.has(k)) return; seen.add(k); out.push(x); });
+  (extra||[]).forEach(x=>{ if(!x) return; const k=keyOf(x); if(k==null||seen.has(k)) return; seen.add(k); out.push(x); });
+  return out;
+}
+function syncBadge(t){ const b=document.getElementById('syncBadge'); if(b) b.textContent=t; }
+function pushCloud(){
+  if(!_fs || !_uid || !_cloudRead) return;      // クラウドを読み終わる前に上書きしない
+  clearTimeout(_pushT);
+  const go=()=>{
+    _lastPush=Date.now();
+    let payload;
+    // JSONを通すことで undefined を落とす（Firestoreはundefinedを受け付けない）
+    try{ payload=JSON.parse(JSON.stringify({days:DB, seasons:SEASONS, events:EVENTS, evopt:EVOPT, cats:CATS, updated:Date.now()})); }
+    catch(e){ console.warn('sync payload', e); syncBadge('⚠ 同期できず'); return; }
+    if(!Array.isArray(payload.days)){ syncBadge('⚠ 同期できず'); return; }
+    try{
+      _fs.collection(CLOUD_COLLECTION).doc(_uid).set(payload,{merge:true})
+        .then(()=>syncBadge('☁ 同期ON'))
+        .catch(e=>{ console.warn('sync', e); syncBadge('⚠ 同期エラー'); });
+    }catch(e){ console.warn('sync', e); syncBadge('⚠ 同期エラー'); }
+  };
+  // 座標取得中などで保存が連続しても、5秒に1回は必ず書き込む(待たされ続けて未同期のままになるのを防ぐ)
+  if(Date.now()-_lastPush > 5000) go(); else _pushT=setTimeout(go,700);
+}
+function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
+
+/* ---------- 起動 ---------- */
+refreshSeasonSelectors();
+refreshDateSelector();
+refreshCatFilter();
+evWire();
+renderCurrent();
+updateShiftBtn();
+renderShiftList();
+resumeActiveTrack();     // 再読み込み前に乗務記録中なら再開
+geocodeAll(false);
+geocodeEvents(false);
+initCloud();
+</script>
+</body>
+</html>
