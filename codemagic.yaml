@@ -63,6 +63,8 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REV" "$PLIST"
+          # 1回目のpod installの固定バージョンがGoogleログインの部品と衝突するので作り直す
+          rm -rf ios/App/Podfile.lock ios/App/Pods
           npx cap sync ios
       - name: 位置情報の権限をInfo.plistに追加
         script: |
