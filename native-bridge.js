@@ -23,16 +23,25 @@
         timestamp: loc.time || Date.now() };
     }
 
+    // addWatcherの戻り値は、iOSではIDの文字列そのもの、環境によってはPromise。どちらでも確実に止める
+    function remove(w){
+      w.stopped = true;
+      Promise.resolve(w.ret).then(function(wid){ if(wid) return BG.removeWatcher({ id: wid }); })
+        .catch(function(e){ console.warn('GPS停止に失敗', e); });
+    }
+
     // 連続記録（乗務開始→終了）
     navigator.geolocation.watchPosition = function(success, error, opts){
-      var id = nextId++;
-      BG.addWatcher({
-        backgroundMessage: '乗務を記録中（タップで営収分析に戻る）',
-        backgroundTitle:   '営収分析 — 乗務記録中',
-        requestPermissions: true,
-        stale: false,
-        distanceFilter: 5            // 5mごと（ほぼ常時）
-      }, function(location, err){
+      var id = nextId++, w = { stopped:false, ret:null };
+      watchers[id] = w;
+      var o = { requestPermissions: true, stale: false, distanceFilter: 5 };
+      if(opts && opts.record){       // 乗務記録だけ裏でも動かす。約20mごと（地図の追従は表示中だけ）
+        o.backgroundMessage = '乗務を記録中（タップで営収分析に戻る）';
+        o.backgroundTitle = '営収分析 — 乗務記録中';
+        o.distanceFilter = 20;
+      }
+      w.ret = BG.addWatcher(o, function(location, err){
+        if(w.stopped) return;        // 終了後に届いた位置は捨てる
         if(err){
           if(error) error({ code: (err.code==='NOT_AUTHORIZED'?1:2), message: (err && err.message) || 'GPSエラー' });
           if(err.code === 'NOT_AUTHORIZED'){
@@ -41,19 +50,22 @@
           return;
         }
         if(location && success) success(toPos(location));
-      }).then(function(wid){ watchers[id] = wid; });
+      });
       return id;
     };
     navigator.geolocation.clearWatch = function(id){
-      var wid = watchers[id];
-      if(wid){ BG.removeWatcher({ id: wid }); delete watchers[id]; }
+      var w = watchers[id];
+      if(w){ delete watchers[id]; remove(w); }
     };
     // 現在地（1回だけ）
     navigator.geolocation.getCurrentPosition = function(success, error, opts){
-      var p = BG.addWatcher({ requestPermissions:true, stale:true, distanceFilter:0 }, function(location, err){
-        p.then(function(wid){ BG.removeWatcher({ id: wid }); });
+      var w = { stopped:false, ret:null };
+      w.ret = BG.addWatcher({ requestPermissions:true, stale:true, distanceFilter:0 }, function(location, err){
+        if(w.stopped || (!location && !err)) return;
+        w.stopped = true;
+        setTimeout(function(){ remove(w); }, 0);
         if(err){ if(error) error({ code:2, message:(err&&err.message)||'GPSエラー' }); return; }
-        if(location && success) success(toPos(location));
+        if(success) success(toPos(location));
       });
     };
     console.log('[営収分析] background-geolocation bridge: ON');
