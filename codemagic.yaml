@@ -31,6 +31,39 @@ workflows:
         script: |
           npx cap add ios
           npx cap sync ios
+      - name: Googleログインを組み込む
+        script: |
+          set -e
+          GS="GoogleService-Info.plist"
+          [ -f "$GS" ] || { echo "$GS がリポジトリ直下にありません（Firebaseからダウンロードして置く）"; exit 1; }
+          cp "$GS" ios/App/App/
+          # Googleログイン用の部品をPodfileに追加
+          sed -i '' "s|^  # Add your Pods here|  pod 'CapacitorFirebaseAuthentication/Google', :path => '../../node_modules/@capacitor-firebase/authentication'|" ios/App/Podfile
+          grep -q "CapacitorFirebaseAuthentication/Google" ios/App/Podfile
+          # 設定ファイルをアプリに同梱（capacitor.config.jsonと同じ場所に登録）
+          python3 - <<'PY'
+          p = 'ios/App/App.xcodeproj/project.pbxproj'
+          s = open(p, encoding='utf-8').read()
+          R, B = 'E15A0000000000000000A001', 'E15A0000000000000000B001'
+          N = 'GoogleService-Info.plist'
+          def after(line, new):
+              global s
+              assert s.count(line) == 1, line
+              s = s.replace(line, line + new)
+          after('/* Begin PBXBuildFile section */\n', f'\t\t{B} /* {N} in Resources */ = {{isa = PBXBuildFile; fileRef = {R} /* {N} */; }};\n')
+          after('/* Begin PBXFileReference section */\n', f'\t\t{R} /* {N} */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "{N}"; sourceTree = "<group>"; }};\n')
+          after('\t\t\t\t50379B222058CBB4000EE86E /* capacitor.config.json */,\n', f'\t\t\t\t{R} /* {N} */,\n')
+          after('\t\t\t\t50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,\n', f'\t\t\t\t{B} /* {N} in Resources */,\n')
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          # ログイン後にアプリへ戻るためのURLスキーム
+          PLIST="ios/App/App/Info.plist"
+          REV=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$GS")
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REV" "$PLIST"
+          npx cap sync ios
       - name: 位置情報の権限をInfo.plistに追加
         script: |
           PLIST="ios/App/App/Info.plist"
