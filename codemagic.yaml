@@ -1,20 +1,20 @@
 workflows:
   ios-eishu:
     name: 営収分析 iOS (TestFlight)
-    instance_type: mac_mini_m1
+    instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
-      # Codemagicの「Teams/App settings → Integrations → App Store Connect」で
-      # 追加したAPIキーの名前をここに書く（下は例。実際の名前に変える）
+      # Codemagicに登録したApp Store Connect APIキーの名前
       app_store_connect: eishu_asc
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.daiki040404.eishu   # ★App Store Connectで登録したBundle IDに合わせる
+      # ios_signing は書かない（既存プロファイルを探すだけで、無いとビルド開始前に失敗するため）。
+      # 署名ファイルは下の「署名」ステップで自動作成する。
+      groups:
+        - code-signing        # この中に CERTIFICATE_PRIVATE_KEY（Secret）を登録しておく
       vars:
-        BUNDLE_ID: "com.daiki040404.eishu"          # ★同上
+        BUNDLE_ID: "com.daiki040404.eishu"
       node: 20
-      xcode: 15.4
+      xcode: 26.4            # 26系で固定。27以降はCapacitor 6のままだと起動時に落ちる
       cocoapods: default
     scripts:
       - name: Webファイルをwwwフォルダに配置
@@ -47,13 +47,31 @@ workflows:
           cd ios/App
           sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = [^;]*;/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;/g" App.xcodeproj/project.pbxproj
           cd ../..
-      - name: 署名プロファイルを取得
+      - name: ビルド番号を設定（毎回増やす）
+        script: |
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $PROJECT_BUILD_NUMBER;/g" ios/App/App.xcodeproj/project.pbxproj
+      - name: 署名1 キーチェーンを初期化
+        script: |
+          keychain initialize
+      - name: 署名2 証明書とプロファイルを取得（無ければ作成）
+        script: |
+          if [ -z "$CERTIFICATE_PRIVATE_KEY" ]; then
+            echo "CERTIFICATE_PRIVATE_KEY がありません。Codemagicの環境変数グループ code-signing を確認してください。"
+            exit 1
+          fi
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+      - name: 署名3 証明書をキーチェーンに追加
+        script: |
+          keychain add-certificates
+      - name: 署名4 プロファイルをXcodeプロジェクトに適用
         script: |
           xcode-project use-profiles
       - name: ビルド(IPA)
         script: |
           xcode-project build-ipa \
-            --project "ios/App/App.xcodeproj" \
+            --workspace "ios/App/App.xcworkspace" \
             --scheme "App"
     artifacts:
       - build/ios/ipa/*.ipa
@@ -61,4 +79,5 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # falseでもTestFlightには上がる。trueは外部テスター向けのベータ審査への提出
+        submit_to_testflight: false
