@@ -108,6 +108,7 @@ main{padding:16px; max-width:1100px; margin:0 auto}
 .eig-ac{position:relative}
 .eig-ac input.eaddr{min-width:200px}
 .ac-list{position:absolute; top:100%; left:0; right:0; z-index:40; background:var(--surface); border:1px solid var(--border); border-radius:8px; max-height:190px; overflow:auto; box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.ac-list:empty{display:none}
 .ac-item{padding:6px 9px; font-size:12px; cursor:pointer; border-bottom:1px solid var(--border)}
 .ac-item:hover{background:var(--surface2)}
 /* 地図ピッカー・モーダル */
@@ -230,6 +231,15 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
 #sheet .main{background:#1f6fd0; color:#fff; border-color:transparent}
 #sheet .apple, #sheet .google{background:#fff; color:#000; border:1px solid #747775}
 #sheet .danger{background:none; color:var(--s8)}
+#sheet .f{display:block; font-size:13px; color:var(--ink2); margin:0 0 10px}
+#sheet .f input,#sheet .f select{display:block; width:100%; min-width:0; min-height:42px; font-size:16px; margin-top:3px}
+#sheet .two{display:grid; grid-template-columns:1fr 1fr; gap:0 10px}
+#sheet .two>*{min-width:0}
+#sheet .adr{display:flex; gap:6px; margin-top:3px}
+#sheet .adr input{margin:0; flex:1}
+#sheet .adr button{white-space:nowrap}
+#sheet .msg{font-size:13px; min-height:20px; margin:4px 0 0; color:var(--ink2)}
+#sheet .msg.err{color:var(--s8)}
 </style>
 <script src="native-bridge.js"></script>
 </head>
@@ -320,6 +330,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
 
   <!-- SUMMARY -->
   <section class="view active" id="view-summary">
+    <div id="startCard"></div>
     <div class="kpis" id="sumKpis"></div>
     <div class="card">
       <h2>日別の推移 <span class="sub">1乗務あたりの平均（全期間＝日ごと）</span></h2>
@@ -432,7 +443,12 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
   <!-- DATA -->
   <section class="view" id="view-data">
     <div class="card">
-      <h2>日報データ取り込み</h2>
+      <h2>乗車を入力</h2>
+      <p class="small muted" style="margin:0 0 8px">1件ずつ入力すると、営収と乗車数は自動で合計されます。</p>
+      <button class="icon-btn" id="rideNew" style="border-color:var(--accent); padding:12px 18px; font-size:15px">＋ 乗車を入力する</button>
+    </div>
+    <div class="card">
+      <h2>日報データ取り込み <span class="sub">JSONでまとめて入れる</span></h2>
       <textarea id="pasteBox" placeholder='{"date":"2026-08-16", ... , "rides":[ ... ]}'></textarea>
       <div class="row" style="margin-top:8px">
         <button class="icon-btn" id="importBtn">取り込む</button>
@@ -498,69 +514,12 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
    クラウド同期: FIREBASE_CONFIG に設定を入れると有効化(下部参照)
    ============================================================ */
 
-/* ---------- 初期データ(2026-08-15) ---------- */
-const SEED = [{
-  date:"2026-08-15", shukko:"13:07", weather:"晴れ", uriage:57500, handle:"13:32", kaisu:21, jissha:102, soukou:262,
-  rides:[
-    {type:"アプリ", on:"14:40", off:"14:46", from:"東京都世田谷区南烏山3丁目9-10", to:"東京都世田谷区北烏山2丁目3", pay:"交通系IC", fare:1600},
-    {type:"アプリ", on:"15:01", off:"15:43", from:"東京都杉並区高井戸東2丁目3", to:"東京都練馬区東大泉2丁目10", pay:"現金・その他", fare:5300},
-    {type:"アプリ", on:"15:58", off:"16:06", from:"東京都練馬区大泉学園町2丁目12", to:"東京都練馬区東大泉3丁目31-11", pay:"QRコード決済", fare:1300},
-    {type:"アプリ", on:"17:38", off:"18:01", from:"東京都練馬区谷原5丁目19-20", to:"東京都練馬区関町南4丁目14", pay:"GO Pay", fare:3600},
-    {type:"アプリ", on:"18:35", off:"19:00", from:"東京都練馬区上石神井南町8-10", to:"東京都西東京市下保谷5丁目10-16", pay:"GO Pay", fare:4000},
-    {type:"アプリ", on:"19:31", off:"19:43", from:"東京都練馬区高松4丁目26-10", to:"東京都練馬区豊玉北5丁目23-15", pay:"GO Pay", fare:2500},
-    {type:"アプリ", on:"19:49", off:"19:50", from:"東京都練馬区豊玉北4丁目27-13", to:"東京都練馬区豊玉北4丁目27-13", pay:"現金・その他", fare:1000},
-    {type:"アプリ", on:"20:03", off:"20:19", from:"東京都練馬区中村北1丁目21-3", to:"東京都練馬区光が丘2丁目6-1", pay:"QRコード決済", fare:2800},
-    {type:"アプリ", on:"20:23", off:"20:23", from:"東京都練馬区光が丘2丁目2", to:"東京都練馬区光が丘2丁目2", pay:"現金・その他", fare:1000},
-    {type:"アプリ", on:"21:20", off:"21:23", from:"東京都板橋区成増4丁目1-3", to:"東京都板橋区赤塚3丁目8-15", pay:"GO Pay", fare:1000},
-    {type:"流し", on:"21:37", off:"22:11", from:"東京都板橋区赤塚4丁目29-6", to:"東京都渋谷区恵比寿南2丁目2-2", pay:"QRコード決済", fare:11670, outlier:true, memo:"乗車:板橋区赤塚4丁目29-6 → 降車:渋谷区恵比寿南2丁目2-2 / おそらく夜職の人"},
-    {type:"アプリ", on:"22:25", off:"22:26", from:"東京都目黒区青葉台3丁目22-1", to:"東京都目黒区青葉台3丁目22-1", pay:"現金・その他", fare:1000},
-    {type:"アプリ", on:"1:29", off:"1:47", from:"東京都品川区東品川1丁目7", to:"東京都港区六本木6丁目2", pay:"GO Pay", fare:4000},
-    {type:"流し", on:"1:51", off:"1:59", from:"東京都港区西麻布1丁目12", to:"東京都渋谷区神泉町9", pay:"クレジットカードタッチ", fare:1700},
-    {type:"アプリ", on:"3:57", off:"3:58", from:"東京都江東区門前仲町1丁目19-13", to:"東京都江東区門前仲町1丁目19-13", pay:"現金・その他", fare:1000},
-    {type:"アプリ", on:"3:59", off:"4:00", from:"東京都江東区門前仲町1丁目19-13", to:"東京都江東区門前仲町1丁目19-13", pay:"現金・その他", fare:1000},
-    {type:"流し", on:"4:01", off:"4:07", from:"東京都江東区門前仲町1丁目20", to:"東京都江東区東陽5丁目2-10", pay:"現金・その他", fare:1200, outlier:true, memo:"江東区のイベント準備のための需要"},
-    {type:"流し", on:"4:30", off:"4:42", from:"東京都中央区日本橋浜町3丁目22-1", to:"東京都江東区東陽5丁目3", pay:"QRコード決済", fare:2400, outlier:true, memo:"江東区のイベント準備のための需要"},
-    {type:"アプリ", on:"5:02", off:"5:07", from:"東京都江東区南砂4丁目5-14", to:"東京都江東区木場3丁目16", pay:"GO Pay", fare:1600, outlier:true, memo:"江東区のイベント準備のための需要"},
-    {type:"アプリ", on:"5:43", off:"6:08", from:"東京都江戸川区清新町2丁目4-11", to:"東京都大田区羽田空港3丁目4", pay:"GO Pay", fare:9770},
-    {type:"アプリ", on:"6:32", off:"6:56", from:"東京都大田区南馬込4丁目34-14", to:"東京都大田区羽田空港2丁目6", pay:"GO Pay", fare:4700}
-  ]
-},{
-  date:"2026-08-13", shukko:"13:08", weather:"雨", uriage:64460, handle:"14:26", kaisu:27, jissha:111, soukou:242,
-  rides:[
-    {type:"アプリ", on:"15:25", off:"15:32", from:"東京都三鷹市牟礼5丁目13", to:"東京都三鷹市井の頭1丁目30-23", pay:"GO Pay", fare:1400},
-    {type:"流し", on:"15:44", off:"15:55", from:"東京都杉並区宮前5丁目15", to:"東京都杉並区高井戸東3丁目28-30", pay:"クレジットカードタッチ", fare:1900},
-    {type:"アプリ", on:"16:03", off:"16:19", from:"東京都杉並区高井戸東1丁目31-5", to:"東京都杉並区和田1丁目40", pay:"GO Pay", fare:2800},
-    {type:"流し", on:"16:32", off:"16:55", from:"東京都杉並区和田3丁目61-8", to:"東京都新宿区西新宿1丁目1", pay:"QRコード決済", fare:3600},
-    {type:"アプリ", on:"17:17", off:"17:27", from:"東京都豊島区南池袋1丁目28", to:"東京都豊島区東池袋3丁目1", pay:"GO Pay", fare:1500},
-    {type:"アプリ", on:"17:42", off:"17:51", from:"東京都豊島区上池袋4丁目9", to:"東京都豊島区南大塚2丁目8-1", pay:"クレジットカードタッチ", fare:1800},
-    {type:"アプリ", on:"17:57", off:"18:32", from:"東京都文京区大塚2丁目8-6", to:"東京都千代田区丸の内1丁目9", pay:"GO Pay", fare:5100},
-    {type:"アプリ", on:"19:36", off:"19:40", from:"東京都千代田区大手町1丁目7", to:"東京都中央区日本橋小伝馬町9-10", pay:"GO Pay", fare:1200},
-    {type:"アプリ", on:"19:53", off:"20:02", from:"東京都千代田区外神田1丁目11-3", to:"東京都台東区上野7丁目1", pay:"交通系IC", fare:1700},
-    {type:"流し", on:"20:05", off:"20:28", from:"東京都台東区上野7丁目1", to:"東京都北区西ケ原1丁目61", pay:"クレジットカードタッチ", fare:3200},
-    {type:"アプリ", on:"20:45", off:"20:50", from:"東京都豊島区巣鴨3丁目27", to:"東京都豊島区南大塚1丁目30-20", pay:"現金・その他", fare:1200},
-    {type:"流し", on:"21:03", off:"21:14", from:"東京都豊島区東池袋1丁目17", to:"東京都豊島区高田1丁目7-4", pay:"現金・その他", fare:1500},
-    {type:"アプリ", on:"21:23", off:"21:30", from:"東京都豊島区高田1丁目12-9", to:"東京都新宿区早稲田鶴巻町563", pay:"GO Pay", fare:1200},
-    {type:"アプリ", on:"22:14", off:"22:21", from:"東京都新宿区西早稲田1丁目3", to:"東京都新宿区大久保1丁目1", pay:"現金・その他", fare:2100},
-    {type:"流し", on:"22:37", off:"22:52", from:"東京都渋谷区神宮前1丁目4", to:"東京都世田谷区大原2丁目23", pay:"クレジットカードタッチ", fare:2900},
-    {type:"流し", on:"23:06", off:"23:14", from:"東京都世田谷区太子堂5丁目28-1", to:"東京都世田谷区北沢2丁目22-13", pay:"現金・その他", fare:1200},
-    {type:"流し", on:"23:15", off:"23:20", from:"東京都世田谷区北沢2丁目23-7", to:"東京都世田谷区大原1丁目31-10", pay:"GO Pay", fare:900},
-    {type:"流し", on:"23:38", off:"0:06", from:"東京都渋谷区恵比寿1丁目8", to:"東京都豊島区南池袋1丁目28", pay:"現金・その他", fare:5700},
-    {type:"流し", on:"0:29", off:"0:34", from:"東京都中野区東中野4丁目4", to:"東京都中野区中野1丁目30-16", pay:"クレジットカードタッチ", fare:1000},
-    {type:"流し", on:"0:43", off:"0:53", from:"東京都中野区中央2丁目1", to:"東京都杉並区和田1丁目43-3", pay:"QUICPay", fare:1800},
-    {type:"流し", on:"1:01", off:"1:11", from:"東京都中野区中野4丁目", to:"東京都豊島区南長崎6丁目15", pay:"QRコード決済", fare:2000},
-    {type:"流し", on:"2:25", off:"2:32", from:"東京都豊島区東池袋1丁目29", to:"東京都豊島区南大塚3丁目34-3", pay:"QRコード決済", fare:1100},
-    {type:"流し", on:"2:44", off:"2:52", from:"東京都豊島区南池袋1丁目18-1", to:"東京都新宿区高田馬場1丁目26", pay:"iD", fare:1500},
-    {type:"流し", on:"2:55", off:"3:05", from:"東京都新宿区高田馬場2丁目14-6", to:"東京都新宿区河田町3", pay:"QUICPay", fare:1900}
-  ]
-}];
-
 /* ---------- 保存 ---------- */
 const LS_KEY='taxi_eigyo_v2', LS_SEASON='taxi_seasons_v2', LS_GEO='taxi_geocache_v2',
       LS_EVENT='taxi_events_v1', LS_EVOPT='taxi_evopt_v1', LS_CAT='taxi_cats_v1',
       LS_TRACK='taxi_tracks_v1', LS_TRACK_ACT='taxi_track_active';
 let _fs=null, _uid=null, _pushT=null, _cloudRead=false, _lastPush=0;   // クラウド同期の状態(先に宣言してTDZ回避)
-let DB = load(LS_KEY, null);
-if(!DB){ DB = SEED; save(); }
+let DB = load(LS_KEY, []); if(!Array.isArray(DB)) DB=[];
 let SEASONS = load(LS_SEASON, [{name:"お盆シーズン", start:"2026-08-08", end:"2026-08-17", excludes:[]}]);
 SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; });   // 旧データに除外欄を補完
 let GEO = load(LS_GEO, {});
@@ -797,6 +756,7 @@ function groupMetricAvg(gdays, metric){
   return metricValue(m, n, metric==='kaisu'?'count':metric, true);
 }
 function renderSummary(){
+  renderStart();
   const _om=state.outlier; state.outlier='all';         // サマリーは外れ値も含め常に全部表示
   const days=scopedDays();
   const m=dayMetrics(days);
@@ -1062,7 +1022,7 @@ function initMap(){
   const opts={scrollWheelZoom:true};
   if(canRotate){ opts.rotate=true; opts.rotateControl=false; opts.touchRotate=false; opts.shiftKeyRotate=false; opts.bearing=0; }
   map=L.map('map',opts).setView([35.70,139.65],11);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors｜住所検索: <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>'}).addTo(map);
   layerGroup=L.layerGroup().addTo(map);
   map.getContainer().style.setProperty('--od-sc', popupScale().toFixed(3));
   map.on('zoomend', ()=>{ applyMapScale(); });   // 縮小に合わせて情報ラベル・編集ポップアップも縮める
@@ -2220,6 +2180,7 @@ async function pullNewDays(){
   pullT=Date.now();
   try{ const doc=await _fs.collection(CLOUD_COLLECTION).doc(_uid).get(), d=doc.exists&&doc.data();
     const add=((d&&d.days)||[]).filter(x=>x&&!DB.some(y=>y.date===x.date)); if(!add.length) return;
+    dropSample();
     DB=DB.concat(add).sort((a,b)=>a.date<b.date?-1:1); lsSet(LS_KEY,JSON.stringify(DB));
     renderCurrent(); refreshDateSelector(); geocodeAll(false);
   }catch(e){ console.warn('pull',e); } }
@@ -2559,7 +2520,7 @@ function renderDataTab(){
 /* DBにその日が無ければ空の日を作って返す（データ無しの日を選んで入力するため） */
 function ensureDay(date){
   let d=DB.find(x=>x.date===date);
-  if(!d){ d={date, rides:[]}; DB.push(d); DB.sort((a,b)=>a.date<b.date?-1:1);
+  if(!d){ dropSample(); d={date, rides:[]}; DB.push(d); DB.sort((a,b)=>a.date<b.date?-1:1);
     refreshDateSelector(); if(dayCal) dayCal.render(); }
   return d;
 }
@@ -2620,6 +2581,7 @@ function renderDayCards(list, days){
         <span class="small" style="min-width:88px">${r.on}〜${r.off}${kuten?' <span class="pill">空転</span>':''}</span>
         <span class="small" style="flex:1; min-width:150px">${shortAddr(r.from)}→${shortAddr(r.to)}</span>
         <span class="small" style="min-width:96px">${fmtYen(+r.fare||0)} ${r.type||''}</span>
+        <button class="icon-btn rideEd" style="padding:3px 10px">編集</button>
         <label class="small"><input type="checkbox" class="ol" ${r.outlier?'checked':''}> 外れ値</label>
         <select class="cat" style="min-width:130px" title="客カテゴリ">${catOptions(r.cat)}<option value="__new__">＋新規カテゴリ…</option></select>
         <input type="text" class="mm" placeholder="メモ" value="${esc(r.memo)}" style="flex:2; min-width:150px">
@@ -2628,6 +2590,7 @@ function renderDayCards(list, days){
     return `<details class="day-det"${d._new?'':' '}><summary>${d.date}(${wdayOf(d.date)})${d.weather?' ・'+d.weather:''}${d._new?' <span class="muted small">(データ無し)</span>':''}${d.note?' 📝':''} — 営収${fmtYen(+d.uriage||0)} / ${(d.rides||[]).length}乗車 &nbsp;<button class="daycopy" data-d="${d.date}">コピー</button> <button class="unsel" data-d="${d.date}">選択解除</button> <button class="del" data-d="${d.date}">削除</button></summary>${rides}</details>`;
   }).join('');
   days.forEach(d=>{ renderRunEditor(d.date); renderEigyoAdd(d.date); renderTrackEditor(d.date); });
+  list.querySelectorAll('.rideEd').forEach(b=>b.onclick=()=>{ const row=b.closest('.ride-edit'); openRide(row.dataset.date, +row.dataset.i); });
   list.querySelectorAll('.wsel').forEach(sel=>{ sel.onchange=e=>{ const day=ensureDay(sel.dataset.date); day.weather=e.target.value; save(); renderPastDays(); renderCurrent(); }; });
   // 営業メモ（その日の営業まるごとに対するメモ）
   list.querySelectorAll('.dn').forEach(t=>{ t.onchange=e=>{ const day=ensureDay(t.dataset.date); day.note=e.target.value.trim(); save(); renderCurrent(); }; });
@@ -2660,7 +2623,7 @@ function renderDayCards(list, days){
   // 基本データ（出庫・営収・ハンドル・乗車数・実車・走行）の修正
   list.querySelectorAll('.numf').forEach(inp=>inp.onchange=()=>{
     const day=ensureDay(inp.dataset.date);
-    const k=inp.dataset.k;
+    const k=inp.dataset.k; if(k==='uriage'||k==='kaisu') delete day.auto;
     if(inp.type==='number'){ const v=inp.value.trim(); day[k]= v===''?0:(+v||0); }
     else day[k]=inp.value.trim();
     save(); renderCurrent();
@@ -2716,6 +2679,83 @@ async function gsiReverse(lat,lng){   // 座標→だいたいの住所（丁目
     const j=await r.json(); const nm=j&&j.results&&j.results.lv01Nm; return (nm&&nm!=='-')?nm:null;
   }catch(e){ return null; }
 }
+function wireAddr(inp){
+    let timer=null;
+    inp.oninput=()=>{ inp.dataset.lat=''; inp.dataset.lng='';      // 手入力したら確定座標を外す（追加時に再検索）
+      clearTimeout(timer); const q=inp.value.trim(); const list=inp.parentNode.querySelector('.ac-list');
+      if(q.length<2){ list.innerHTML=''; return; }
+      timer=setTimeout(async()=>{ const cands=await gsiSearch(q);
+        list.innerHTML=cands.slice(0,6).map(c=>`<div class="ac-item" data-lat="${c.lat}" data-lng="${c.lng}">${esc(c.title)}</div>`).join('');
+        list.querySelectorAll('.ac-item').forEach(it=>it.onclick=()=>{ inp.value=it.textContent; inp.dataset.lat=it.dataset.lat; inp.dataset.lng=it.dataset.lng; list.innerHTML=''; });
+      },300);
+    };
+    inp.onblur=()=>setTimeout(()=>{ const l=inp.parentNode.querySelector('.ac-list'); if(l) l.innerHTML=''; },200);
+}
+/* ---------- 乗車の入力・編集画面 ---------- */
+const realDays=()=>DB.filter(d=>!d.sample);
+function dropSample(){ if(!DB.some(d=>d.sample)) return; DB.filter(d=>d.sample).forEach(d=>dataSelDays.delete(d.date)); DB=realDays(); }
+function sortRides(day){ const k=r=>{ const m=shiftMin(toMin(r.on)); return m==null? 9999:m; }; day.rides.sort((a,b)=>k(a)-k(b)); }
+/* 合計の自動計算。営収・乗車数が入っていない日だけ始め、手で直したら止める（取り込んだ日報の合計は変えない） */
+function autoStart(day){ if(!(+day.uriage) && !(+day.kaisu)) day.auto=true; }
+function autoTotal(day){ if(!day.auto) return; const rs=day.rides||[];
+  day.uriage=rs.reduce((t,r)=>t+(+r.fare||0),0); day.kaisu=rs.filter(r=>!isKuten(r)).length; }
+function openRide(date, idx){
+  const edit=idx!=null, day0=edit&&DB.find(d=>d.date===date), r=(day0&&day0.rides[idx])||{};
+  const adr=(f,lab,v,la,ln)=>`<div class="f">${lab}<div class="adr eig-ac"><input type="text" class="eaddr" data-f="${f}" aria-label="${lab}" placeholder="住所・駅名・施設名" autocomplete="off" value="${esc(v)}" data-lat="${la==null?'':la}" data-lng="${ln==null?'':ln}"><button type="button" class="icon-btn rmap" data-f="${f}">地図</button><div class="ac-list"></div></div></div>`;
+  const e=openSheet(`<h2>${edit?'乗車を編集':'乗車を入力'}</h2>
+    <label class="f">出庫日<input type="date" id="rDate" value="${date||shiftDateNow()}" ${edit?'disabled':''}></label>
+    <div class="two"><label class="f">乗車時刻<input type="time" id="rOn" value="${esc(hm5(r.on))}"></label><label class="f">降車時刻<input type="time" id="rOff" value="${esc(hm5(r.off))}"></label></div>
+    ${adr('from','乗車地',r.from,r.fromLat,r.fromLng)}${adr('to','降車地',r.to,r.toLat,r.toLng)}
+    <div class="two"><label class="f">料金（円）<input type="number" id="rFare" inputmode="numeric" min="0" value="${r.fare==null?'':esc(r.fare)}"></label>
+    <label class="f">種別<select id="rType">${['アプリ','無線','流し'].map(t=>`<option ${t===(r.type||'流し')?'selected':''}>${t}</option>`).join('')}</select></label></div>
+    <label class="f">支払（任意）<input type="text" id="rPay" list="payList" autocomplete="off" value="${esc(r.pay)}"></label>
+    <datalist id="payList">${['現金','クレジットカード','交通系IC','QRコード決済','GO Pay'].map(x=>`<option value="${x}">`).join('')}</datalist>
+    <div class="msg" id="rMsg" role="status"></div>
+    <button class="wide main" id="rSave">${edit?'保存':'追加する'}</button>${edit?'<button class="wide danger" id="rDel">この乗車を削除</button>':''}<button class="wide" id="rX">閉じる</button>`);
+  const q=x=>e.querySelector(x), msg=(t,err)=>{ const m=q('#rMsg'); m.textContent=t; m.classList.toggle('err',!!err); };
+  const ai=f=>q(`.eaddr[data-f="${f}"]`);
+  e.querySelectorAll('.eaddr').forEach(wireAddr);
+  e.querySelectorAll('.rmap').forEach(b=>b.onclick=()=>openPickMap('', b.dataset.f, ai(b.dataset.f)));
+  const after=()=>{ save(); saveGeo(); refreshDateSelector(); if(curTab==='data') renderDataTab(); else renderCurrent(); };
+  q('#rX').onclick=closeSheet;
+  if(edit) q('#rDel').onclick=()=>{ if(!confirm('この乗車を削除する？')) return; const d=DB.find(x=>x.date===date); if(d){ d.rides=d.rides.filter(x=>x!==r); autoTotal(d); } closeSheet(); after(); };
+  q('#rSave').onclick=()=>{
+    const dt=q('#rDate').value, on=q('#rOn').value, off=q('#rOff').value, from=ai('from').value.trim(), to=ai('to').value.trim(), fare=q('#rFare').value.trim();
+    const miss=[!dt&&'出庫日',!on&&'乗車時刻',!off&&'降車時刻',!from&&'乗車地',!to&&'降車地',fare===''&&'料金'].filter(Boolean);
+    if(miss.length){ msg(miss.join('・')+'を入れてください',true); return; }
+    if(+fare<0){ msg('料金は0以上で入れてください',true); return; }
+    const day=ensureDay(dt); day.rides=day.rides||[]; if(!edit) autoStart(day);
+    const o=edit? r : {}; Object.assign(o,{type:q('#rType').value, on, off, from, to, pay:q('#rPay').value.trim(), fare:+fare});
+    [['from','fromLat','fromLng'],['to','toLat','toLng']].forEach(([f,la,ln])=>{ const i=ai(f);     // 座標が未確定なら、あとで住所から自動取得
+      if(i.dataset.lat){ o[la]=+i.dataset.lat; o[ln]=+i.dataset.lng; } else { delete o[la]; delete o[ln]; } });
+    if(!edit) day.rides.push(o);
+    sortRides(day); autoTotal(day); dataSelDays.add(dt); if(dayCal) dayCal.show(dt.slice(0,7)); after(); geocodeAll(false);
+    if(edit){ closeSheet(); return; }
+    openRide(dt); const m=document.getElementById('rMsg');                                   // 続けて次の1件を入れられる
+    m.textContent=`追加しました（${dt.slice(5).replace('-','/')}：${day.rides.length}件・合計${fmtYen(day.rides.reduce((t,x)=>t+(+x.fare||0),0))}）`; m.scrollIntoView({block:'nearest'});
+  };
+}
+function hm5(t){ const m=toMin(t); return m==null||isNaN(m)? '' : pad2(Math.floor(m/60)%24)+':'+pad2(m%60); }
+/* 初めての人向け：空のときの案内と、架空のサンプル（クラウドには送らない。本物のデータを入れたら消える） */
+function renderStart(){
+  const c=document.getElementById('startCard'); if(!c) return; const sm=DB.some(d=>d.sample);
+  if(DB.length && !sm){ c.innerHTML=''; return; }
+  c.innerHTML=sm? `<div class="card"><p class="small" style="margin:0 0 8px">架空のサンプルデータを表示しています。自分のデータを入れると自動で消えます。</p>
+      <div class="row"><button class="icon-btn" id="stRide" style="border-color:var(--accent)">乗車を入力する</button><button class="icon-btn" id="stClr">サンプルを消す</button></div></div>`
+    : `<div class="card"><h2>はじめに</h2><p style="margin:0 0 10px">乗車を入力すると、営収・実車率・乗せた場所を振り返れます。走行ルートは「地図」の「乗務開始」で記録します。</p>
+      <div class="row"><button class="icon-btn" id="stRide" style="border-color:var(--accent); padding:10px 14px">乗車を入力する</button><button class="icon-btn" id="stSmp" style="padding:10px 14px">サンプルで試す</button></div></div>`;
+  const on=(i,f)=>{ const b=document.getElementById(i); if(b) b.onclick=f; }, re=()=>{ save(); refreshDateSelector(); renderCurrent(); };
+  on('stRide',()=>openRide()); on('stClr',()=>{ dropSample(); re(); }); on('stSmp',()=>{ if(!DB.length) DB=sampleDays(); re(); });
+}
+function sampleDays(){
+  const P={新宿:['東京都新宿区西新宿1丁目',35.6909,139.6980],渋谷:['東京都渋谷区道玄坂1丁目',35.6572,139.6985],東京:['東京都千代田区丸の内1丁目',35.6812,139.7660],品川:['東京都港区高輪3丁目',35.6300,139.7365],
+    六本木:['東京都港区六本木6丁目',35.6604,139.7300],上野:['東京都台東区上野7丁目',35.7121,139.7760],池袋:['東京都豊島区南池袋1丁目',35.7285,139.7120],中野:['東京都中野区中野4丁目',35.7065,139.6640],吉祥寺:['東京都武蔵野市吉祥寺南町1丁目',35.7020,139.5800],銀座:['東京都中央区銀座4丁目',35.6717,139.7650]};
+  const R=[[3,'晴れ','14:00','12:10',98,231,[['14:35','14:58','吉祥寺','中野',3400,'アプリ'],['15:20','15:41','中野','新宿',2600,'流し'],['16:10','16:28','新宿','渋谷',2100,'流し'],['17:45','18:12','渋谷','品川',3700,'アプリ'],['19:05','19:24','品川','銀座',3200,'無線'],['21:30','21:52','銀座','上野',2500,'流し'],['23:10','23:42','六本木','池袋',6200,'アプリ'],['0:25','0:51','池袋','中野',4300,'流し']]],
+    [6,'雨','13:30','13:00',112,240,[['14:05','14:31','中野','池袋',3300,'アプリ'],['14:50','15:16','池袋','上野',3500,'アプリ'],['15:40','15:55','上野','東京',2000,'流し'],['16:30','16:52','東京','六本木',3000,'アプリ'],['18:20','18:35','六本木','渋谷',1900,'流し'],['20:15','20:40','渋谷','中野',3900,'アプリ'],['22:35','23:01','新宿','六本木',4100,'流し'],['23:30','0:14','銀座','吉祥寺',10800,'無線'],['1:20','1:44','中野','新宿',3100,'アプリ']]],
+    [9,'曇り','14:15','11:40',86,219,[['15:00','15:27','吉祥寺','新宿',5200,'アプリ'],['16:05','16:22','新宿','中野',2300,'流し'],['17:30','17:58','中野','渋谷',3600,'アプリ'],['19:40','19:59','渋谷','六本木',2000,'流し'],['21:15','21:36','六本木','東京',2900,'アプリ'],['23:45','0:12','東京','品川',4000,'無線']]]];
+  return R.map(([ago,weather,shukko,handle,jissha,soukou,rs])=>{ const d=new Date(); d.setDate(d.getDate()-ago);
+    const rides=rs.map(([on,off,a,b,fare,type])=>({type,on,off,from:P[a][0],fromLat:P[a][1],fromLng:P[a][2],to:P[b][0],toLat:P[b][1],toLng:P[b][2],pay:'',fare}));
+    return {sample:true, date:d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()), shukko, weather, handle, jissha, soukou, uriage:rides.reduce((t,r)=>t+r.fare,0), kaisu:rides.length, rides}; }).reverse(); }
 function renderEigyoAdd(date){
   const box=document.querySelector(`.eigyo-add[data-date="${date}"]`); if(!box) return;
   box.innerHTML=`<div class="eig-grid">
@@ -2729,18 +2769,7 @@ function renderEigyoAdd(date){
     <button class="icon-btn eadd" style="padding:3px 10px">営業を追加</button></div>`;
   box.querySelector('.ehm[data-k="on"]').innerHTML=hmSelPlain('eon_'+date,'');
   box.querySelector('.ehm[data-k="off"]').innerHTML=hmSelPlain('eoff_'+date,'');
-  box.querySelectorAll('.eaddr').forEach(inp=>{
-    let timer=null;
-    inp.oninput=()=>{ inp.dataset.lat=''; inp.dataset.lng='';      // 手入力したら確定座標を外す（追加時に再検索）
-      clearTimeout(timer); const q=inp.value.trim(); const list=inp.parentNode.querySelector('.ac-list');
-      if(q.length<2){ list.innerHTML=''; return; }
-      timer=setTimeout(async()=>{ const cands=await gsiSearch(q);
-        list.innerHTML=cands.slice(0,6).map(c=>`<div class="ac-item" data-lat="${c.lat}" data-lng="${c.lng}">${esc(c.title)}</div>`).join('');
-        list.querySelectorAll('.ac-item').forEach(it=>it.onclick=()=>{ inp.value=it.textContent; inp.dataset.lat=it.dataset.lat; inp.dataset.lng=it.dataset.lng; list.innerHTML=''; });
-      },300);
-    };
-    inp.onblur=()=>setTimeout(()=>{ const l=inp.parentNode.querySelector('.ac-list'); if(l) l.innerHTML=''; },200);
-  });
+  box.querySelectorAll('.eaddr').forEach(wireAddr);
   box.querySelectorAll('.emap').forEach(b=>b.onclick=()=>openPickMap(date, b.dataset.f));
   box.querySelector('.eadd').onclick=()=>addEigyo(date);
 }
@@ -2756,13 +2785,13 @@ async function addEigyo(date){
   }
   const fc=await coordOf(fromI); if(fc==='NF'){ alert('乗車地の住所が見つからない：'+from); return; }
   const tc=await coordOf(toI);   if(tc==='NF'){ alert('降車地の住所が見つからない：'+to); return; }
-  const day=ensureDay(date); day.rides=day.rides||[];
+  const day=ensureDay(date); day.rides=day.rides||[]; autoStart(day);
   const ride={ type:box.querySelector('.etype').value, on:getHmSel('eon_'+date), off:getHmSel('eoff_'+date),
     from, to, pay:box.querySelector('.epay').value.trim(), fare:+box.querySelector('.efare').value||0 };
   if(fc){ ride.fromLat=fc[0]; ride.fromLng=fc[1]; if(from) GEO[from]=[fc[1],fc[0]]; }
   if(tc){ ride.toLat=tc[0]; ride.toLng=tc[1]; if(to) GEO[to]=[tc[1],tc[0]]; }
   day.rides.push(ride);
-  day.rides.sort((a,b)=> shiftMin(toMin(a.on))-shiftMin(toMin(b.on)) || 0);
+  sortRides(day); autoTotal(day);
   save(); saveGeo(); renderPastDays(); renderCurrent();
 }
 /* データタブの乗務記録：開始/終了の編集・削除・地図で見る */
@@ -2803,15 +2832,15 @@ function openTrackOnMap(key){
 }
 /* 地図ピッカー */
 let pickMap=null, pickMarker=null, pickTarget=null;
-function openPickMap(date, field){
-  pickTarget={date, field};
+function openPickMap(date, field, pickInp){
+  pickTarget={date, field, inp:pickInp||null};
   document.getElementById('pickTitle').textContent = field==='from'?'乗車地を地図で選ぶ':'降車地を地図で選ぶ';
   const m=document.getElementById('pickModal'); m.style.display='flex';
-  const inp=document.querySelector(`.eigyo-add[data-date="${date}"] .eaddr[data-f="${field}"]`);
+  const inp=pickInp||document.querySelector(`.eigyo-add[data-date="${date}"] .eaddr[data-f="${field}"]`);
   setTimeout(()=>{
     if(!window.L){ document.getElementById('pickAddr').textContent='地図を読み込めなかった'; return; }
     if(!pickMap){ pickMap=L.map('pickMap').setView([35.68,139.76],13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(pickMap);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors｜住所検索: <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>'}).addTo(pickMap);
       pickMap.on('click',e=>setPickMarker(e.latlng.lat, e.latlng.lng, true));
     }
     pickMap.invalidateSize();
@@ -2836,11 +2865,12 @@ async function reverseLabel(lat,lng){
 function pickConfirm(){
   const el=document.getElementById('pickAddr');
   if(!pickMarker || !pickTarget || !el.dataset.lat){ closePick(); return; }
-  const inp=document.querySelector(`.eigyo-add[data-date="${pickTarget.date}"] .eaddr[data-f="${pickTarget.field}"]`);
+  const inp=pickTarget.inp||document.querySelector(`.eigyo-add[data-date="${pickTarget.date}"] .eaddr[data-f="${pickTarget.field}"]`);
   if(inp){ inp.value = el.dataset.addr || '(地図で選択)'; inp.dataset.lat=el.dataset.lat; inp.dataset.lng=el.dataset.lng; }
   closePick();
 }
 function closePick(){ document.getElementById('pickModal').style.display='none'; }
+document.getElementById('rideNew').onclick=()=>openRide([...dataSelDays].length===1?[...dataSelDays][0]:null);
 document.getElementById('importBtn').onclick=async()=>{
   let txt=document.getElementById('pasteBox').value.trim(); if(!txt) return;
   let obj; try{ obj=JSON.parse(txt); }catch(e){ alert('JSONが読めない: '+e.message); return; }
@@ -2849,7 +2879,8 @@ document.getElementById('importBtn').onclick=async()=>{
   else if(obj && Array.isArray(obj.days)){ arr=obj.days; if(Array.isArray(obj.events)) evArr=obj.events; }  // {days,events}形式（コピー機能のイベント込み）
   else arr=[obj];
   let n=0, lastDate='';
-  arr.forEach(d=>{ if(!d.date) return; d.rides=d.rides||[];
+  if(arr.some(d=>d&&d.date)) dropSample();
+  arr.forEach(d=>{ if(!d.date) return; delete d.sample; d.rides=d.rides||[];
     DB=DB.filter(x=>x.date!==d.date); DB.push(d); dataSelDays.add(d.date); lastDate=d.date; n++; });
   let en=0;
   if(evArr){ evArr.forEach(o=>{ const ev=normEvent(o, o.date); if(ev){ EVENTS=EVENTS.filter(x=>x.id!==ev.id); EVENTS.push(ev); en++; } }); if(en){ saveEvents(); } }
@@ -3076,7 +3107,7 @@ async function cloudLoad(uid){ _uid=uid;
     const d=doc.exists? doc.data():null;
     // 中身が空のクラウドでこの端末のデータを消さない。日・イベントは両方を残す形で合流させる
     if(d && Array.isArray(d.days) && d.days.length){
-      DB=mergeByKey(d.days, Array.isArray(DB)?DB:[], x=>x.date).sort((a,b)=>a.date<b.date?-1:1);
+      DB=mergeByKey(d.days, realDays(), x=>x.date).sort((a,b)=>a.date<b.date?-1:1);
       lsSet(LS_KEY,JSON.stringify(DB));
       if(Array.isArray(d.seasons) && d.seasons.length){ SEASONS=d.seasons; SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; }); lsSet(LS_SEASON,JSON.stringify(SEASONS)); }
       if(Array.isArray(d.events)){
@@ -3112,7 +3143,7 @@ function pushCloud(){
     _lastPush=Date.now();
     let payload;
     // JSONを通すことで undefined を落とす（Firestoreはundefinedを受け付けない）
-    try{ payload=JSON.parse(JSON.stringify({days:DB, seasons:SEASONS, events:EVENTS, evopt:EVOPT, cats:CATS, updated:Date.now()})); }
+    try{ payload=JSON.parse(JSON.stringify({days:DB.filter(d=>!d.sample), seasons:SEASONS, events:EVENTS, evopt:EVOPT, cats:CATS, updated:Date.now()})); }
     catch(e){ console.warn('sync payload', e); syncBadge('⚠ 同期できず'); return; }
     if(!Array.isArray(payload.days)){ syncBadge('⚠ 同期できず'); return; }
     try{
