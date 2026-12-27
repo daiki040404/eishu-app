@@ -87,6 +87,28 @@ workflows:
       - name: ビルド番号を設定（毎回増やす）
         script: |
           sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $PROJECT_BUILD_NUMBER;/g" ios/App/App.xcodeproj/project.pbxproj
+      - name: Appleでサインインの権限を追加
+        script: |
+          set -e
+          # 先にApple DeveloperのBundle IDで「Sign In with Apple」をONにしておく（OFFだと署名で失敗する）
+          cat > ios/App/App/App.entitlements <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.developer.applesignin</key>
+            <array><string>Default</string></array>
+          </dict>
+          </plist>
+          XML
+          python3 - <<'PY'
+          import re
+          p = 'ios/App/App.xcodeproj/project.pbxproj'
+          s = open(p, encoding='utf-8').read()
+          s, n = re.subn(r'(\t+)(PRODUCT_BUNDLE_IDENTIFIER = [^;]*;)', r'\1CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\n\1\2', s)
+          assert n == 2, n
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
       - name: 署名1 キーチェーンを初期化
         script: |
           keychain initialize

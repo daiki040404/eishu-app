@@ -45,7 +45,7 @@
         if(err){
           if(error) error({ code: (err.code==='NOT_AUTHORIZED'?1:2), message: (err && err.message) || 'GPSエラー' });
           if(err.code === 'NOT_AUTHORIZED'){
-            if(confirm('位置情報が「常に許可」になってない。設定を開く？')) BG.openSettings();
+            if(confirm('位置情報が許可されていないので記録できない。設定を開く？')) BG.openSettings();
           }
           return;
         }

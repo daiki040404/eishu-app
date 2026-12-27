@@ -221,6 +221,15 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
 .leaflet-div-icon{background:transparent; border:none}
 .ev-win b{color:var(--ink)}
 @media(max-width:600px){ .chart-wrap{height:260px} #map{height:420px} main{padding:12px} }
+#sheet{position:fixed; inset:0; z-index:2500; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:20px calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px))}
+#sheet .box{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px; width:100%; max-width:400px; max-height:100%; overflow:auto}
+#sheet h2{font-size:18px; margin:0 0 10px}
+#sheet p, #sheet li{font-size:14px; line-height:1.7; margin:0 0 8px; color:var(--ink2)}
+#sheet ul{padding-left:20px; margin:0 0 10px}
+#sheet .wide{display:block; width:100%; min-height:46px; border-radius:10px; font-size:16px; font-weight:600; margin-top:10px; border:1px solid var(--border); background:var(--surface2); color:var(--ink)}
+#sheet .main{background:#1f6fd0; color:#fff; border-color:transparent}
+#sheet .apple, #sheet .google{background:#fff; color:#000; border:1px solid #747775}
+#sheet .danger{background:none; color:var(--s8)}
 </style>
 <script src="native-bridge.js"></script>
 </head>
@@ -2214,8 +2223,25 @@ async function pullNewDays(){
     DB=DB.concat(add).sort((a,b)=>a.date<b.date?-1:1); lsSet(LS_KEY,JSON.stringify(DB));
     renderCurrent(); refreshDateSelector(); geocodeAll(false);
   }catch(e){ console.warn('pull',e); } }
+const LS_LOCINFO='taxi_locinfo_v1'; let locShown=false;
+const isApp=()=>!!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function openSheet(html){ closeSheet(); const e=document.createElement('div'); e.id='sheet'; e.setAttribute('role','dialog'); e.setAttribute('aria-modal','true');
+  e.innerHTML='<div class="box">'+html+'</div>'; document.body.appendChild(e); return e; }
+function closeSheet(){ const e=document.getElementById('sheet'); if(e) e.remove(); }
+function showLocInfo(next){
+  const e=openSheet(`<h2>📍 乗務中のルートを記録します</h2>
+    <p>「乗務開始」から「乗務終了」まで、走行ルートを記録します。</p>
+    <ul><li>ナビや配車アプリを使っている間や、画面が消えている間も記録します。</li>
+    <li>そのため、位置情報を「常に」使う許可をお願いすることがあります。</li>
+    <li>「乗務終了」を押すと記録は止まります。乗務中以外にルートを記録することはありません。</li>
+    <li>ルートはこの端末の中だけに保存し、外部には送信しません。</li></ul>
+    <p>記録したルートは、営業データと合わせて地図で振り返るために使います。</p>
+    <button class="wide main" id="locNext">次へ</button>`);
+  e.querySelector('#locNext').onclick=()=>{ try{ localStorage.setItem(LS_LOCINFO,'1'); }catch(_){} closeSheet(); next(); };
+}
 function startShift(resume){
   if(recOn && !resume) return;
+  if(!resume && isApp() && !localStorage.getItem(LS_LOCINFO) && !locShown){ locShown=true; showLocInfo(()=>startShift(false)); return; }
   if(!navigator.geolocation){ alert('この端末では位置情報が使えない'); return; }
   recOn=true; acquireWake();
   if(!resume){ recDate=shiftDateNow(); recTrack=[]; persistActive(); }
@@ -2366,7 +2392,7 @@ async function toggleOrient(){
 document.getElementById('locBtn').onclick=()=>doLocate(true);
 document.getElementById('oriBtn').onclick=toggleOrient;
 document.getElementById('fsBtn').onclick=toggleFullscreen;
-document.getElementById('shiftBtn').onclick=()=> recOn? stopShift() : startShift(false);
+document.getElementById('shiftBtn').onclick=()=>{ if(recOn) stopShift(); else { locShown=false; startShift(false); } };
 document.getElementById('pickOk').onclick=pickConfirm;
 document.getElementById('pickClose').onclick=closePick;
 document.getElementById('copyBiz').onclick=()=>{ if(copyPending) copyDaysData(copyPending,false); document.getElementById('copyModal').style.display='none'; };
@@ -2973,40 +2999,78 @@ async function initCloud(){
     _fs=firebase.firestore();
     const auth=firebase.auth();
     badge.style.cursor='pointer';
-    badge.onclick=async ()=>{
-      const u=auth.currentUser;
-      if(u){ if(confirm((u.email||'このアカウント')+' からログアウトする?')) auth.signOut(); return; }
-      const provider=new firebase.auth.GoogleAuthProvider();
-      badge.textContent='同期: ログイン中…';
-      // iPhoneアプリ版：Googleはアプリ内画面でのログインを許可しないので、ネイティブのGoogleログインを使う
-      const cap=window.Capacitor;
-      if(cap && cap.isNativePlatform && cap.isNativePlatform()){
-        try{
-          const r=await cap.Plugins.FirebaseAuthentication.signInWithGoogle({skipNativeAuth:true});
-          const c=r && r.credential;
-          if(!c || !c.idToken) throw new Error('Googleから認証情報が返ってこなかった');
-          await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(c.idToken, c.accessToken));
-        }catch(e){
-          badge.textContent='🔑 ログイン';
-          const msg=(e&&e.message)||String(e);
-          if(!/cancel/i.test(msg)) alert('ログインできなかった: '+msg);
-        }
-        return;
-      }
-      try{ await auth.signInWithPopup(provider); }
-      catch(e){
-        // ポップアップがブロックされたらリダイレクト方式に切替(スマホ向け)
-        try{ await auth.signInWithRedirect(provider); }
-        catch(e2){ alert('ログインできなかった: '+(e2&&e2.message||e2)); badge.textContent='🔑 ログイン'; }
-      }
-    };
+    badge.onclick=()=>openAccount(auth);
     auth.getRedirectResult().catch(()=>{});   // リダイレクトから戻ったとき用
     auth.onAuthStateChanged(async u=>{
-      if(u){ badge.textContent='☁ 同期ON'; badge.title=(u.email||'')+' / タップでログアウト'; await cloudLoad(u.uid); }
-      else { badge.textContent='🔑 ログイン'; badge.title='タップでGoogleログイン'; }
+      if(u){ badge.textContent='☁ 同期ON'; badge.title=(u.email||'')+' / タップでアカウント'; await cloudLoad(u.uid); }
+      else { badge.textContent='🔑 ログイン'; badge.title='タップでログイン'; }
     });
   }catch(e){ console.warn('cloud init failed', e); badge.textContent='同期: 接続失敗'; }
 }
+/* ---------- アカウント（ログイン・ログアウト・削除） ---------- */
+const PRIVACY_URL='';                       // 公開したプライバシーポリシーのURLを入れると、アカウント画面にリンクが出る
+const isCancel=e=>/cancel|error 1001\b|closed-by-user/i.test(((e&&e.code)||'')+' '+((e&&e.message)||e));
+const escH=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+/* アプリ版のログイン。Google・Appleともアプリ内Web画面は使えないので、iOSのログイン画面を使う */
+async function nativeCred(kind){
+  const P=window.Capacitor.Plugins.FirebaseAuthentication;
+  const r=await (kind==='apple.com'? P.signInWithApple({skipNativeAuth:true}) : P.signInWithGoogle({skipNativeAuth:true}));
+  const c=r && r.credential; if(!c || !c.idToken) throw new Error('認証情報が返ってこなかった');
+  return {code:c.authorizationCode, cred: kind==='apple.com'
+    ? new firebase.auth.OAuthProvider('apple.com').credential({idToken:c.idToken, rawNonce:c.nonce})
+    : firebase.auth.GoogleAuthProvider.credential(c.idToken, c.accessToken)}; }
+async function doLogin(auth, kind){
+  closeSheet(); syncBadge('同期: ログイン中…');
+  try{
+    if(isApp()){ await auth.signInWithCredential((await nativeCred(kind)).cred); return; }
+    const provider=new firebase.auth.GoogleAuthProvider();
+    try{ await auth.signInWithPopup(provider); }
+    catch(e){ if(isCancel(e)) throw e; await auth.signInWithRedirect(provider); }   // ポップアップがブロックされたらリダイレクト方式に切替(スマホ向け)
+  }catch(e){ syncBadge('🔑 ログイン'); if(!isCancel(e)) alert('ログインできなかった: '+(e&&e.message||e)); }
+}
+function openAccount(auth){
+  const u=auth.currentUser, pv=PRIVACY_URL? `<p style="margin-top:14px"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">プライバシーポリシー</a></p>`:'';
+  const e=openSheet(u? `<h2>アカウント</h2><p>${escH(u.email||'ログイン中')}</p><p>営業データはクラウドに同期されています。</p>
+      <button class="wide" id="acOut">ログアウト</button><button class="wide danger" id="acDel">アカウントを削除</button><button class="wide" id="acX">閉じる</button>${pv}`
+    : `<h2>ログイン</h2><p>ログインすると、営業データがクラウドに保存され、他の端末でも見られます。ログインしなくても使えます。</p>
+      ${isApp()? '<button class="wide apple" id="acApple">&#xF8FF; Appleでサインイン</button>':''}<button class="wide google" id="acGoogle">Googleでログイン</button><button class="wide" id="acX">閉じる</button>${pv}`);
+  const on=(id,f)=>{ const b=e.querySelector(id); if(b) b.onclick=f; };
+  on('#acX',closeSheet); on('#acApple',()=>doLogin(auth,'apple.com')); on('#acGoogle',()=>doLogin(auth,'google.com'));
+  on('#acOut',()=>{ closeSheet(); clearTimeout(_pushT); _uid=null; _cloudRead=false; auth.signOut(); });
+  on('#acDel',()=>confirmDelete(auth));
+}
+function confirmDelete(auth){
+  const e=openSheet(`<h2>アカウントを削除しますか？</h2>
+    <ul><li>アカウントと、クラウドに保存した営業データ・イベント・設定をすべて削除します。元に戻せません。</li>
+    <li>この端末の中にあるデータ（営業データ・GPS記録）は残ります。消すにはアプリを削除してください。</li>
+    <li>本人確認のため、もう一度ログイン画面が出ます。</li></ul>
+    <button class="wide danger" id="delGo">削除する</button><button class="wide" id="delX">やめる</button>`);
+  e.querySelector('#delX').onclick=closeSheet; e.querySelector('#delGo').onclick=()=>deleteAccount(auth);
+}
+async function deleteAccount(auth){
+  const u=auth.currentUser; if(!u) return; closeSheet();
+  const uid=u.uid, kind=u.providerData.some(p=>p&&p.providerId==='apple.com')? 'apple.com':'google.com'; let code=null, stage=0;
+  try{
+    if(isApp()){ const n=await nativeCred(kind); code=n.code; await u.reauthenticateWithCredential(n.cred); }   // 別のアカウントを選ぶとここで止まる
+    else await u.reauthenticateWithPopup(kind==='apple.com'? new firebase.auth.OAuthProvider(kind) : new firebase.auth.GoogleAuthProvider());
+    syncBadge('削除中…'); clearTimeout(_pushT); _uid=null; _cloudRead=false;      // 削除中に書き戻さない
+    await _fs.collection(CLOUD_COLLECTION).doc(uid).delete(); stage=1;
+    let revoked=true;
+    if(kind==='apple.com') revoked=await revokeApple(u, code);
+    await u.delete(); syncBadge('🔑 ログイン');
+    alert('アカウントとクラウドのデータを削除した。'+(revoked?'':'\n\nAppleとの連携は自動で解除できなかった。iPhoneの「設定」→自分の名前→「Appleでサインイン」から、このアプリを削除して。'));
+  }catch(e){
+    if(!stage){ _uid=uid; _cloudRead=true; syncBadge('☁ 同期ON'); if(!isCancel(e)) alert('削除できなかった。データは消えていない。\n'+(e&&e.message||e)); }
+    else { syncBadge('⚠ 削除が途中'); alert('クラウドのデータは消したが、アカウントの削除が終わっていない。通信を確認して、もう一度「アカウントを削除」を押して。\n'+(e&&e.message||e)); }
+  }
+}
+/* Appleとの連携を解除（審査の必須要件）。部品の revokeAccessToken は skipNativeAuth だと応答が返らないので、同じ窓口を直接呼ぶ */
+async function revokeApple(u, code){
+  try{ if(!code) return false;
+    const r=await fetch('https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key='+FIREBASE_CONFIG.apiKey,{method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({providerId:'apple.com', tokenType:'3', token:code, idToken:await u.getIdToken()})});
+    if(!r.ok) console.warn('revoke', r.status, await r.text()); return r.ok;
+  }catch(e){ console.warn('revoke',e); return false; } }
 async function cloudLoad(uid){ _uid=uid;
   try{ const doc=await _fs.collection(CLOUD_COLLECTION).doc(uid).get();
     const d=doc.exists? doc.data():null;
