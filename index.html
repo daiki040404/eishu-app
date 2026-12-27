@@ -564,12 +564,14 @@ if(!Array.isArray(CATS)) CATS=[];
 syncCatsFromRides();           // 既存rideに付いてるcatも取り込む(自己修復)
 
 function load(k,def){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
-function save(){ localStorage.setItem(LS_KEY, JSON.stringify(DB)); pushCloud(); }
-function saveSeasons(){ localStorage.setItem(LS_SEASON, JSON.stringify(SEASONS)); }
-function saveGeo(){ localStorage.setItem(LS_GEO, JSON.stringify(GEO)); }
-function saveEvents(){ localStorage.setItem(LS_EVENT, JSON.stringify(EVENTS)); pushCloud(); }
-function saveEvOpt(){ localStorage.setItem(LS_EVOPT, JSON.stringify(EVOPT)); pushCloud(); }
-function saveCats(){ localStorage.setItem(LS_CAT, JSON.stringify(CATS)); pushCloud(); }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); return true; }
+  catch(e){ if(k!==LS_GEO) storeWarn('⚠ 営業データ・設定をこの端末に保存できなかった（アプリの保存枠がいっぱい）。\n画面のデータはそのまま使える。クラウド同期がONか確認して。',e); return false; } }
+function save(){ lsSet(LS_KEY, JSON.stringify(DB)); pushCloud(); }
+function saveSeasons(){ lsSet(LS_SEASON, JSON.stringify(SEASONS)); }
+function saveGeo(){ lsSet(LS_GEO, JSON.stringify(GEO)); }
+function saveEvents(){ lsSet(LS_EVENT, JSON.stringify(EVENTS)); pushCloud(); }
+function saveEvOpt(){ lsSet(LS_EVOPT, JSON.stringify(EVOPT)); pushCloud(); }
+function saveCats(){ lsSet(LS_CAT, JSON.stringify(CATS)); pushCloud(); }
 /* rideに使われているcatをマスターに取り込む（他端末で作ったカテゴリも拾う） */
 function syncCatsFromRides(){
   let changed=false;
@@ -2007,38 +2009,97 @@ function onHeading(ev){
 }
 /* ---------- GPS 乗務録跡（乗務開始→終了まで現在地を記録） ---------- */
 let recKm=0, recOn=false, recTrack=[], recDate='', recWatchId=null, recLine=null, recLastSave=0;
-/* 録跡の保存先はIndexedDB（localStorageは約5MBで、1〜3乗務でいっぱいになるため）。使えない環境では従来どおりlocalStorage */
-let trkDB=null, trkReady=false, trkSig=new Map(), trkWarned=false;
-function trackSaveFailed(e){ console.warn('track保存失敗',e);
-  if(!trkWarned){ trkWarned=true; alert('⚠ 乗務記録を保存できなかった。iPhoneの空き容量を確認して、古い乗務記録を減らして。\n'+((e&&e.message)||'')); } }
-function trkOpen(){ return new Promise((res,rej)=>{ if(!window.indexedDB) return rej(new Error('no idb'));
+/* 録跡の保存先はIndexedDB（localStorageは約5MBしかない）。
+   iOSはバックグラウンド中にIndexedDBの接続を切ることがあるので、失敗したらつなぎ直してやり直す。
+   それでもだめならlocalStorageに一時保存し、つながった時点で戻す。保存に失敗しても記録は止めない・alertも出さない */
+const LS_TRACK_PEND='taxi_tracks_pending', LS_TRACK_DONE='taxi_track_done', KEEP_DAYS=30;
+let trkDB=null, trkReady=false, trkLoaded=false, trkSig=new Map(), trkPend=null, trkRetryT=null, trkClearLater=null;
+const isQuota=e=>!!e&&(e.name==='QuotaExceededError'||e.code===22||/quota|disk is full/i.test(e.message||''));
+function storeWarn(msg,e){ if(e) console.warn(msg,e);
+  let b=document.getElementById('storeWarn');
+  if(!b){ b=document.createElement('div'); b.id='storeWarn';
+    b.style.cssText='position:fixed;left:10px;right:10px;bottom:calc(14px + env(safe-area-inset-bottom, 0px));z-index:3000;background:#7a4a00;color:#fff;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.5;white-space:pre-line';
+    b.onclick=()=>b.remove(); document.body.appendChild(b); }
+  b.textContent=msg+(e?'\n（'+((e.name||'')+' '+(e.message||'')).trim().slice(0,120)+'）':'')+'\nタップで閉じる'; }
+let trkWarned='';                             // 同じ警告を10秒ごとに出し直さない
+function trackSaveFailed(e, kept){ const k=(isQuota(e)?'q':'c')+(kept?1:0); console.warn('track保存失敗',e); if(trkWarned===k) return; trkWarned=k;
+  storeWarn((isQuota(e)?'⚠ 保存できる容量がいっぱい。iPhoneの空き容量を確認して。':'⚠ 乗務記録の保存先につながらない（容量不足ではない）。自動でつなぎ直す。')
+    +(kept?'\n記録は続いていて、一時保存もできている。':'\n記録は続いているが、まだ保存できていない。アプリを終了しないで。'), e); }
+function trackSaveOk(){ if(!trkWarned) return; trkWarned=''; const b=document.getElementById('storeWarn'); if(b) b.remove(); }
+function withLimit(ms, fn){ return new Promise((res,rej)=>{ const t=setTimeout(()=>rej(new Error('保存先の応答なし')),ms);
+  fn(v=>{ clearTimeout(t); res(v); }, e=>{ clearTimeout(t); rej(e||new Error('保存エラー')); }); }); }
+function trkOpen(){ return withLimit(8000,(res,rej)=>{ if(!window.indexedDB) return rej(new Error('no idb'));
   const r=indexedDB.open('taxi_tracks',1);
   r.onupgradeneeded=()=>{ r.result.createObjectStore('tracks'); r.result.createObjectStore('active'); };
-  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
-function trkTx(store, mode, fn){ return new Promise((res,rej)=>{ const tx=trkDB.transaction(store,mode); let out; const q=fn(tx.objectStore(store));
-  if(q) q.onsuccess=()=>{ out=q.result; }; tx.oncomplete=()=>res(out); tx.onerror=tx.onabort=()=>rej(tx.error||new Error('保存エラー')); }); }
+  r.onsuccess=()=>{ const db=r.result; db.onclose=()=>{ if(trkDB===db) trkDB=null; }; res(db); }; r.onerror=()=>rej(r.error); }); }
+function trkTx(store, mode, fn){ return withLimit(20000,(res,rej)=>{ let tx,out; try{ tx=trkDB.transaction(store,mode);
+    tx.oncomplete=()=>res(out); tx.onerror=ev=>rej((ev.target&&ev.target.error)||tx.error); tx.onabort=()=>rej(tx.error);
+    const q=fn(tx.objectStore(store)); if(q) q.onsuccess=()=>{ out=q.result; }; }catch(e){ rej(e); } }); }
+async function trkRun(store, mode, fn){       // 接続が切れていたら開き直して、もう一度だけ試す
+  let err; for(let i=0;i<2;i++){
+    try{ if(!trkDB) trkDB=await trkOpen(); return await trkTx(store,mode,fn); }
+    catch(e){ err=e; if(isQuota(e)) throw e; const d=trkDB; trkDB=null; try{ d&&d.close(); }catch(_){} if(!i) await new Promise(r=>setTimeout(r,300)); } }
+  throw err; }
+/* 本当に容量いっぱいのときだけ、30日より前の確定済み記録を古い順に3件ずつ消す。未確定の記録と直近30日分は消さない */
+async function purgeOldTracks(keep){
+  if(!trkLoaded) return 0;
+  const d=new Date(Date.now()-KEEP_DAYS*86400000), lim=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const ks=Object.keys(TRACKS).filter(k=>k.slice(0,10)<lim && !(keep||[]).includes(k) && TRACKS[k] && (TRACKS[k].archived||TRACKS[k].linked)).sort().slice(0,3);
+  if(!ks.length) return 0;
+  await trkRun('tracks','readwrite',st=>{ ks.forEach(k=>st.delete(k)); });
+  ks.forEach(k=>{ delete TRACKS[k]; trkSig.delete(k); });
+  storeWarn('🧹 容量がいっぱいなので、古い確定済みの乗務記録（GPS）を自動で消した：'+ks.map(k=>k.slice(0,10)).join('、')+'\n営業データは消していない。');
+  return ks.length; }
+async function trkWrite(store, fn, keep){     // 書き込み。容量いっぱいなら古い記録を消してやり直す
+  for(let n=0;;n++){ try{ return await trkRun(store,'readwrite',fn); }
+    catch(e){ if(!isQuota(e)||n>=10) throw e; let c=0; try{ c=await purgeOldTracks(keep); }catch(_){} if(!c) throw e; } } }
 const sigOf=v=>Array.isArray(v)?'a'+v.length:[v.points&&v.points.length,v.startT,v.endT,!!v.archived,v.rev||0].join('|');
-async function saveTracks(){
+function trkRetryLater(){ if(!trkRetryT) trkRetryT=setTimeout(()=>{ trkRetryT=null; trkLoaded? saveTracks() : loadTracks(); },30000); }
+let saveQ=Promise.resolve();
+function saveTracks(){ return saveQ=saveQ.then(saveTracksNow).catch(e=>{ trackSaveFailed(e); return false; }); }
+async function saveTracksNow(){               // false＝どこにも保存できていない
   if(!trkReady) return;                       // 読み込みが終わる前に空で上書きしない（読み込み後に保存される）
-  if(!trkDB){ try{ localStorage.setItem(LS_TRACK, JSON.stringify(TRACKS)); }catch(e){ trackSaveFailed(e); } return; }
-  const put=Object.keys(TRACKS).filter(d=>trkSig.get(d)!==sigOf(TRACKS[d])), del=[...trkSig.keys()].filter(d=>!TRACKS[d]);
-  if(!put.length && !del.length) return;
-  const sigs=put.map(d=>[d,sigOf(TRACKS[d])]);
-  try{ await trkTx('tracks','readwrite',st=>{ put.forEach(d=>st.put(TRACKS[d],d)); del.forEach(d=>st.delete(d)); });
-    sigs.forEach(([d,s])=>trkSig.set(d,s)); del.forEach(d=>trkSig.delete(d)); return true; }
-  catch(e){ trackSaveFailed(e); return false; }
+  let put=Object.keys(TRACKS), del=[], err=null;
+  if(trkLoaded){
+    put=put.filter(d=>trkSig.get(d)!==sigOf(TRACKS[d])); del=[...trkSig.keys()].filter(d=>!TRACKS[d]);
+    if(put.length||del.length){
+      const sigs=put.map(d=>[d,sigOf(TRACKS[d])]);
+      try{ await trkWrite('tracks',st=>{ put.forEach(d=>{ if(TRACKS[d]) st.put(TRACKS[d],d); }); del.forEach(d=>{ st.delete(d); }); }, put);
+        sigs.forEach(([d,s])=>trkSig.set(d,s)); del.forEach(d=>trkSig.delete(d)); }
+      catch(e){ err=e; }
+    }
+    if(!err){ trkPend=null; localStorage.removeItem(LS_TRACK_PEND); trackSaveOk();
+      if(trkClearLater!=null){ const t=trkClearLater; trkClearLater=null; if(!recOn) clearActive(t); }
+      return true; }
+  }
+  // 一時保存。over＝IndexedDB側の同じ名前の記録を置き換えてよいもの（読み込み済みの状態で変更した記録）
+  trkRetryLater();
+  const v={put:{}, del:trkLoaded? del:(trkPend&&trkPend.del||[]), over:trkLoaded? put:(trkPend&&trkPend.over||[])};
+  put.forEach(d=>{ v.put[d]=TRACKS[d]; });
+  try{ localStorage.setItem(LS_TRACK_PEND, JSON.stringify(v)); }catch(e){ trackSaveFailed(err||e,false); return false; }
+  if(err) trackSaveFailed(err,true);
+  return true;
 }
+let trkLoading=false;
 async function loadTracks(){
-  const old=TRACKS;                           // 旧保存（localStorage）分
+  if(trkLoading||trkLoaded) return; trkLoading=true;
+  const first=!trkReady;
+  if(first){ trkPend=load(LS_TRACK_PEND,null); if(trkPend&&trkPend.put) Object.keys(trkPend.put).forEach(k=>{ TRACKS[TRACKS[k]&&!sameStart(TRACKS[k],trkPend.put[k])? newShiftKey(k):k]=trkPend.put[k]; }); }
   try{
-    trkDB=await trkOpen();
-    const keys=await trkTx('tracks','readonly',st=>st.getAllKeys()), vals=await trkTx('tracks','readonly',st=>st.getAll());
-    keys.forEach((k,i)=>{ TRACKS[k]=vals[i]; trkSig.set(k,sigOf(vals[i])); });
-    trkReady=true;
-    if(await saveTracks()!==false) localStorage.removeItem(LS_TRACK);   // 引っ越しが成功してから旧保存を消す
-  }catch(e){ console.warn('IndexedDBが使えないので従来の保存先を使う',e); trkDB=null; trkReady=true; }
+    const [keys,vals]=await trkReadAll(), mem=TRACKS, over=new Set(trkPend&&trkPend.over||[]);   // mem＝まだIndexedDBに入っていない分
+    TRACKS={}; keys.forEach((k,i)=>{ TRACKS[k]=vals[i]; trkSig.set(k,sigOf(vals[i])); });
+    (trkPend&&trkPend.del||[]).forEach(k=>{ if(!mem[k]) delete TRACKS[k]; });
+    Object.keys(mem).forEach(k=>{ const name=(TRACKS[k] && !over.has(k) && !sameStart(TRACKS[k],mem[k]))? newShiftKey(k.slice(0,10)) : k;   // 同じ名前の別の記録は両方残す
+      TRACKS[name]=mem[k]; });
+    trkLoaded=trkReady=true;
+    if(await saveTracks()===true && !trkPend) localStorage.removeItem(LS_TRACK);   // 引っ越しが成功してから旧保存を消す
+  }catch(e){ trkReady=true; trackSaveFailed(e,true); trkRetryLater(); }
+  finally{ trkLoading=false; }
   renderShiftList(); if(curTab==='data') renderDataTab(); if(map) renderMap();
+  if(!first && trkLoaded) linkTracks();
 }
+async function trkReadAll(){ return [await trkRun('tracks','readonly',st=>st.getAllKeys()), await trkRun('tracks','readonly',st=>st.getAll())]; }
+function sameStart(a,b){ const t=v=>{ const p=Array.isArray(v)?v:(v&&v.points)||[]; return p[0]&&p[0].t; }; return t(a)===t(b); }
 /* 中断（b:1）で区切って線を分ける。区切りの間は直線でつながない */
 function trackSegs(pts){ const out=[]; pts.forEach(p=>{ if(!out.length||p.b) out.push([]); out[out.length-1].push([p.lat,p.lng]); }); return out; }
 function distM(a,b){ const R=6371000, toR=x=>x*Math.PI/180;
@@ -2059,13 +2120,16 @@ function updateRecLine(){
   if(!recLine){ recLine=L.polyline(pts,{color:cv('--s6'), weight:4, opacity:.85}).addTo(map); }
   else recLine.setLatLngs(pts);
 }
-let actQ=Promise.resolve();
-function persistActive(){ if(!recOn) return;
-  const v={date:recDate, points:recTrack};
-  if(trkDB) actQ=actQ.then(()=>trkTx('active','readwrite',st=>st.put(v,'cur'))).catch(trackSaveFailed);
-  else try{ localStorage.setItem(LS_TRACK_ACT, JSON.stringify(v)); }catch(e){ trackSaveFailed(e); } }
-function clearActive(){ try{ localStorage.removeItem(LS_TRACK_ACT); }catch(e){}
-  if(trkDB) actQ=actQ.then(()=>trkTx('active','readwrite',st=>st.delete('cur'))).catch(e=>console.warn(e)); }
+let actQ=Promise.resolve(), actWait=0;
+function persistActive(){ if(!recOn || actWait>1) return;      // 保存が詰まっている間は積み上げない（次の回でまとめて保存）
+  const v={date:recDate, points:recTrack}; actWait++;
+  actQ=actQ.then(async()=>{ v.at=Date.now();
+    try{ await trkWrite('active',st=>{ st.put(v,'cur'); }); localStorage.removeItem(LS_TRACK_ACT); if(trkLoaded&&!trkRetryT) trackSaveOk(); }
+    catch(e){ let kept=true; try{ localStorage.setItem(LS_TRACK_ACT, JSON.stringify(v)); }catch(_){ kept=false; } trackSaveFailed(e,kept); }
+  }).catch(e=>console.warn(e)).then(()=>{ actWait--; }); }
+function clearActive(t0){                     // t0＝終わった記録の最初の時刻。消すのに失敗しても、次の起動で記録中扱いにしない目印
+  try{ if(t0!=null) localStorage.setItem(LS_TRACK_DONE,String(t0)); }catch(e){}
+  actQ=actQ.then(async()=>{ localStorage.removeItem(LS_TRACK_ACT); await trkRun('active','readwrite',st=>{ st.delete('cur'); }); }).catch(e=>console.warn('記録中データの消去に失敗',e)); }
 function onRecPos(p){
   if(!recOn) return;                                  // 終了後に届いた位置は記録しない
   const r5=x=>Math.round(x*1e5)/1e5;                  // 約1m単位
@@ -2147,7 +2211,7 @@ async function pullNewDays(){
   pullT=Date.now();
   try{ const doc=await _fs.collection(CLOUD_COLLECTION).doc(_uid).get(), d=doc.exists&&doc.data();
     const add=((d&&d.days)||[]).filter(x=>x&&!DB.some(y=>y.date===x.date)); if(!add.length) return;
-    DB=DB.concat(add).sort((a,b)=>a.date<b.date?-1:1); localStorage.setItem(LS_KEY,JSON.stringify(DB));
+    DB=DB.concat(add).sort((a,b)=>a.date<b.date?-1:1); lsSet(LS_KEY,JSON.stringify(DB));
     renderCurrent(); refreshDateSelector(); geocodeAll(false);
   }catch(e){ console.warn('pull',e); } }
 function startShift(resume){
@@ -2165,17 +2229,18 @@ async function stopShift(silent){
   if(silent!==true && !confirm('記録を止めて保存する？')) return;
   if(recWatchId!=null && navigator.geolocation){ navigator.geolocation.clearWatch(recWatchId); recWatchId=null; }
   recOn=false; releaseWake();
-  let ok=true; const have=new Set(dayKeys(recDate).flatMap(k=>shiftObj(k).points.map(p=>p.t)));
+  let ok=true; const t0=(recTrack[0]||{}).t; const have=new Set(dayKeys(recDate).flatMap(k=>shiftObj(k).points.map(p=>p.t)));
   recTrack=recTrack.filter(p=>!have.has(p.t));        // 保存済みの点は二重に入れない
   if(recTrack.length>=2){
     TRACKS[newShiftKey(recDate)]={points:recTrack, startT:recTrack[0].t, endT:recTrack[recTrack.length-1].t};
     ok=await saveTracks();
   }
-  if(ok!==false) clearActive();                       // 保存できたときだけ、記録中データを消す
+  if(ok!==false) clearActive(t0); else trkClearLater=t0==null?0:t0;                       // 保存できたときだけ、記録中データを消す
   if(recLine && map){ try{ map.removeLayer(recLine); }catch(e){} recLine=null; }
   updateShiftBtn(); renderShiftList();
   if(silent===true) return ok!==false;
   if(recTrack.length<2){ alert('位置がほとんど取れなかったので、今回の分は保存していない'); return; }
+  if(ok===false){ alert('乗務記録をまだ保存できていない。30秒ごとに自動でやり直すので、アプリを終了しないで待って'); return; }
   if(ok!==false) alert(`乗務記録を保存（${recDate}・${recTrack.length}点・約${recKm.toFixed(1)}km）\n営業データを取り込むと、乗降地・時刻と結びつけて一覧から消える`);
 }
 /* 記録は1回ごとに別の1件。名前は「出庫日」「出庫日#2」「出庫日#3」… */
@@ -2228,18 +2293,24 @@ function openShiftEdit(date){
   document.getElementById('seClose').onclick=()=>{ pop.style.display='none'; };
 }
 async function resumeActiveTrack(){
-  let a=null; try{ a=JSON.parse(localStorage.getItem(LS_TRACK_ACT)||'null'); }catch(e){}
-  if(trkDB){ try{ const b=await trkTx('active','readonly',st=>st.get('cur')); if(b) a=b; }catch(e){} }
+  const done=localStorage.getItem(LS_TRACK_DONE), ok=a=>a&&Array.isArray(a.points)&&!(a.points[0]&&String(a.points[0].t)===done);
+  let a=load(LS_TRACK_ACT,null), b=null;
+  try{ b=await trkRun('active','readonly',st=>st.get('cur')); }catch(e){ console.warn(e); }
   if(recOn) return;
-  if(!a||!Array.isArray(a.points)) return;
-  recDate=a.date||todayStr(); recTrack=a.points; startShift(true); persistActive();
-  if(trkDB) try{ localStorage.removeItem(LS_TRACK_ACT); }catch(e){}   // 再読み込み後もGPS記録を再開
+  const c=[a,b].filter(ok).sort((x,y)=>(y.at||0)-(x.at||0)||y.points.length-x.points.length);   // 新しいほうを使う
+  if(!c.length) return;
+  if(c[1] && c[1].points.length>1 && !sameStart(c[0].points,c[1].points)){     // 別の記録が残っていたら捨てずに一覧へ
+    const p=c[1].points; TRACKS[newShiftKey(c[1].date)]={points:p, startT:p[0].t, endT:p[p.length-1].t}; await saveTracks(); renderShiftList(); }
+  if(recOn) return;
+  recDate=c[0].date||todayStr(); recTrack=c[0].points; startShift(true); persistActive();   // 再読み込み後もGPS記録を再開
 }
 /* 画面スリープ防止（乗務中は画面を消さない）。前面にいる間の記録を途切れにくくする */
 let wakeLock=null;
 async function acquireWake(){ try{ if('wakeLock' in navigator){ wakeLock=await navigator.wakeLock.request('screen'); } }catch(e){} }
 function releaseWake(){ try{ wakeLock&&wakeLock.release(); }catch(e){} wakeLock=null; }
 document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden' && recOn){ persistActive(); recLastSave=Date.now(); }
+  if(document.visibilityState==='visible' && trkRetryT){ clearTimeout(trkRetryT); trkRetryT=null; trkLoaded? saveTracks() : loadTracks(); }
   if(document.visibilityState==='visible' && !recOn) pullNewDays();
   if(document.visibilityState==='visible' && recOn){
     acquireWake();                                   // 画面復帰でロック取り直し
@@ -2942,15 +3013,15 @@ async function cloudLoad(uid){ _uid=uid;
     // 中身が空のクラウドでこの端末のデータを消さない。日・イベントは両方を残す形で合流させる
     if(d && Array.isArray(d.days) && d.days.length){
       DB=mergeByKey(d.days, Array.isArray(DB)?DB:[], x=>x.date).sort((a,b)=>a.date<b.date?-1:1);
-      localStorage.setItem(LS_KEY,JSON.stringify(DB));
-      if(Array.isArray(d.seasons) && d.seasons.length){ SEASONS=d.seasons; SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; }); localStorage.setItem(LS_SEASON,JSON.stringify(SEASONS)); }
+      lsSet(LS_KEY,JSON.stringify(DB));
+      if(Array.isArray(d.seasons) && d.seasons.length){ SEASONS=d.seasons; SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; }); lsSet(LS_SEASON,JSON.stringify(SEASONS)); }
       if(Array.isArray(d.events)){
         EVENTS=mergeByKey(d.events, Array.isArray(EVENTS)?EVENTS:[], x=>x.id);
-        localStorage.setItem(LS_EVENT,JSON.stringify(EVENTS));
+        lsSet(LS_EVENT,JSON.stringify(EVENTS));
       }
-      if(d.evopt){ EVOPT=Object.assign({},EVOPT_DEF,d.evopt); localStorage.setItem(LS_EVOPT,JSON.stringify(EVOPT)); }
+      if(d.evopt){ EVOPT=Object.assign({},EVOPT_DEF,d.evopt); lsSet(LS_EVOPT,JSON.stringify(EVOPT)); }
       if(Array.isArray(d.cats)){ d.cats.forEach(c=>{ if(c && !CATS.includes(c)) CATS.push(c); }); }
-      syncCatsFromRides(); localStorage.setItem(LS_CAT,JSON.stringify(CATS));
+      syncCatsFromRides(); lsSet(LS_CAT,JSON.stringify(CATS));
       _cloudRead=true;
       renderCurrent(); refreshSeasonSelectors(); refreshDateSelector(); refreshCatFilter();
       pushCloud();                       // 合流した結果をクラウドにも戻す
@@ -2999,6 +3070,7 @@ evWire();
 renderCurrent();
 updateShiftBtn();
 renderShiftList();
+if(window.Capacitor && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});   // 自動で消されにくくする
 loadTracks().then(resumeActiveTrack).then(()=>linkTracks());     // 録跡を読み込み、再読み込み前に乗務記録中なら再開
 geocodeAll(false);
 geocodeEvents(false);
