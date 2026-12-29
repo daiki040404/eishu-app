@@ -260,6 +260,10 @@ header #shiftBtn.active{background:#c62828; border-color:#c62828; color:#fff}
 #sheet .tr>span:first-child{min-width:74px}
 #sheet .tr input{font-size:16px; min-height:40px; min-width:0; padding:4px 6px}
 #sheet .tr input[type=time]{flex:1 1 84px; max-width:130px}
+#sheet .hwr{border:1px solid var(--border); border-radius:10px; padding:10px 12px 12px; margin:0 0 10px}
+#sheet .hwr select{display:block; width:100%; min-height:42px; font-size:16px; margin-top:3px}
+#sheet .hwf{display:grid; grid-template-columns:1fr 118px; gap:0 8px} #sheet .hwf>*{min-width:0}
+#sheet .hwc{display:flex; flex-wrap:wrap; gap:6px; margin:-2px 0 10px} #sheet .hwc:empty{display:none} #sheet .hwc button{padding:8px 11px; font-size:14px}
 #sheet .msg{font-size:13px; min-height:20px; color:var(--s8)}
 </style>
 <script src="native-bridge.js"></script>
@@ -1224,9 +1228,9 @@ function renderDayMode(){
   const day=DB.find(x=>x.date===date), rides=dayRides(date);
   const track=dayTrack(date);
   const hasTrack = track && track.points && track.points.length>=2;
-  let routeDrawn=false, M=null; if(focusRide&&(focusRide.date!==date||!rides[focusRide.i])) focusRide=null; const fo=focusRide?focusRide.i:null;
+  let routeDrawn=false, M=null; if(focusRide&&(focusRide.date!==date||!rides[focusRide.i])) focusRide=null; const fo=focusRide?focusRide.i:null; M=dayModel(date,track);
   if(hasTrack){
-    const ref=track.startT; M=dayModel(date,track); if(!hwData) hwLoad().then(d=>{ if(d && curTab==='map' && mapMode==='day') bgRenderMap(); });
+    const ref=track.startT;
     const winS = (day&&day.shukko)? hmToEpochForShift(day.shukko, ref) : track.startT;   // 出庫
     const winE = (day&&day.kiko)  ? hmToEpochForShift(day.kiko, ref)   : track.endT;     // 帰庫
     routeDrawn = drawStateRoute(track, M, winS, winE, fo) > 0;   // 状態で色分け
@@ -1258,7 +1262,7 @@ function renderDayMode(){
       ['客単価', fmtYen(m.tanka)]
     ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val" style="font-size:18px">${v}</div></div>`).join('');
   }
-  if(fo!=null){ legend.innerHTML=focusHTML(date,M,fo,rides[fo],routeDrawn); const b=document.getElementById('foAll'); b.onclick=()=>focusOn(date,null);
+  if(fo!=null){ legend.innerHTML=focusHTML(date,M,fo,rides[fo],routeDrawn); const b=document.getElementById('foAll'); b.onclick=()=>focusOn(date,null); document.getElementById('foHw').onclick=()=>openMarks(date,fo);
     [['foPrev',-1],['foNext',1]].forEach(([k,d])=>{ const e=document.getElementById(k); e.disabled=!rides[fo+d]; e.onclick=()=>focusOn(date,fo+d); }); }
   else if(routeDrawn){
     legend.innerHTML='<b>営業ルート</b>'+multiNote+routeLegendHTML(M);
@@ -1267,54 +1271,32 @@ function renderDayMode(){
   }
   renderDayTimeline(date, rides, M);
 }
-/* ---------- 高速道路（OpenStreetMapの首都圏の高速の線と、入口・出口の名前。最初の1回だけ取得して端末に保存） ----------
-   送るのは「首都圏のデータがほしい」という問い合わせだけ。走った場所は送らない */
-const HW_BOX='(35.2,138.9,36.1,140.4)';
-let hwData=null, hwP=null, hwFail=0; const hwCache=new Map();
+/* ---------- 高速道路：出入口は自分で選ぶ。候補の名前と場所だけOpenStreetMapから取る（首都圏・最初の1回だけ。走った場所は送らない） ---------- */
+const HW_BOX='(35.2,138.9,36.1,140.4)', HKX=111320*Math.cos(35.65*Math.PI/180), HKY=110950;
+let hwData=null, hwP=null, hwFail=0;
 function hwDb(mode, fn){ return new Promise((res,rej)=>{ const r=indexedDB.open('taxi_hw',1); r.onupgradeneeded=()=>r.result.createObjectStore('d'); r.onerror=()=>rej(r.error);
   r.onsuccess=()=>{ const db=r.result; try{ const tx=db.transaction('d',mode), q=fn(tx.objectStore('d')); tx.oncomplete=()=>{ db.close(); res(q.result); }; tx.onerror=tx.onabort=()=>{ db.close(); rej(tx.error); }; }catch(e){ db.close(); rej(e); } }; }); }
-const hwName=n=>String(n||'').normalize('NFKC').replace(/\s*[(（].*$/,'').replace(/(料金所|本線|TB)$/,'').trim();
+const hwName=n=>String(n||'').normalize('NFKC').replace(/\s*\(.*$/,'').replace(/(料金所|本線|TB)$/,'').replace(/(出入口|入口|出口)$/,'').trim();
 async function hwFetch(){
-  const q='[out:json][timeout:60];(way[highway=motorway]'+HW_BOX+';node[highway=motorway_junction][name]'+HW_BOX+';node[barrier=toll_booth][name]'+HW_BOX+';);out geom qt;'; let err;
+  const q='[out:json][timeout:60];(node[highway=motorway_junction][name]'+HW_BOX+';node[barrier=toll_booth][name]'+HW_BOX+';);out qt;'; let err;
   for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
     try{ const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)}); if(!r.ok) throw new Error('HTTP '+r.status);
-      const el=(await r.json()).elements||[], names=[], ix=new Map(), ways=[], nodes=[];
-      el.forEach(o=>{ const t=o.tags||{};
-        if(o.type==='way'&&o.geometry){ const n=hwName(t.name)||'高速道路'; if(!ix.has(n)){ ix.set(n,names.length); names.push(n); } const g=[ix.get(n)]; o.geometry.forEach(p=>g.push(Math.round(p.lat*1e5),Math.round(p.lon*1e5))); ways.push(g); }
-        else if(o.type==='node'){ const n=hwName(t.name); if(n && !/^(入口|出口|出入口|改札口|南口|北口|拝観料)$/.test(n) && !/タイムズ|駐車/.test(n)) nodes.push([n,o.lat,o.lon,t.barrier?1:0]); } });
-      if(ways.length<100) throw new Error('データが少なすぎる'); return {at:Date.now(),names,ways,nodes};
+      const nodes=[]; ((await r.json()).elements||[]).forEach(o=>{ const n=hwName(o.tags&&o.tags.name); if(n && !/^(改札口|南口|北口|拝観料)$/.test(n) && !/タイムズ|駐車|JCT|ジャンクション|PA$|SA$|パーキング/.test(n)) nodes.push([n,o.lat,o.lon]); });
+      if(!nodes.length) throw new Error('データなし'); return {at:Date.now(),nodes};
     }catch(e){ err=e; } }
   throw err; }
 function hwLoad(){
-  if(hwData) return Promise.resolve(hwData); if(hwP) return hwP; if(Date.now()-hwFail<60000) return Promise.resolve(null);
-  hwP=(async()=>{ let v=null; try{ v=await hwDb('readonly',s=>s.get('kanto')); }catch(e){}
-    if(!v || Date.now()-v.at>180*86400000){ try{ v=await hwFetch(); hwDb('readwrite',s=>s.put(v,'kanto')).catch(()=>{}); }catch(e){ if(!v) throw e; } }
-    const C=200, grid=new Map();                                  // 200m格子で近い線を引けるようにする
-    v.ways.forEach(w=>{ for(let i=3;i<w.length;i+=2){ const s=[w[i-1]/1e5*HKX,w[i-2]/1e5*HKY,w[i+1]/1e5*HKX,w[i]/1e5*HKY,w[0]];
-      for(let x=Math.floor(Math.min(s[0],s[2])/C);x<=Math.floor(Math.max(s[0],s[2])/C);x++) for(let y=Math.floor(Math.min(s[1],s[3])/C);y<=Math.floor(Math.max(s[1],s[3])/C);y++){ const k=x+','+y; if(!grid.has(k)) grid.set(k,[]); grid.get(k).push(s); } } });
-    return hwData={names:v.names,nodes:v.nodes,grid}; })().catch(e=>{ hwFail=Date.now(); console.warn('高速データ',e); return null; }).finally(()=>{ hwP=null; });
+  if(hwData) return Promise.resolve(hwData); if(hwP) return hwP; if(Date.now()-hwFail<30000) return Promise.resolve(null);
+  hwP=(async()=>{ let v=null; try{ v=await hwDb('readonly',s=>s.get('ic')); }catch(e){}
+    if(!v || Date.now()-v.at>180*86400000){ try{ v=await hwFetch(); hwDb('readwrite',s=>{ s.delete('kanto'); return s.put(v,'ic'); }).catch(()=>{}); }catch(e){ if(!v) throw e; } }
+    return hwData=v; })().catch(e=>{ hwFail=Date.now(); console.warn('出入口の候補',e); return null; }).finally(()=>{ hwP=null; });
   return hwP; }
-const HKX=111320*Math.cos(35.65*Math.PI/180), HKY=110950;
-function hwNear(p, h){                                             // 45m以内で、進む向きも合う高速の線
-  const x=p.lng*HKX, y=p.lat*HKY, X=Math.floor(x/200), Y=Math.floor(y/200); let b=null;
-  for(let i=-1;i<2;i++) for(let j=-1;j<2;j++) (hwData.grid.get((X+i)+','+(Y+j))||[]).forEach(s=>{ const dx=s[2]-s[0], dy=s[3]-s[1], l=dx*dx+dy*dy||1, t=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/l)), d=Math.hypot(x-s[0]-t*dx,y-s[1]-t*dy);
-    if(d>45||(b&&d>=b.d)||Math.cos(Math.atan2(dy,dx)-h)<.8) return; b={d,n:s[4]}; });
-  return b; }
-/* 高速に乗っていた区間をGPSから推定する。高架の下の一般道は、速さと信号で止まる回数で見分ける */
-function hwFind(P){
-  if(!hwData||P.length<10) return []; const key=P.length+'|'+P[0].t+'|'+P[P.length-1].t; if(hwCache.has(key)) return hwCache.get(key);
-  const M=P.map((p,i)=>{ const a=P[Math.max(0,i-1)], b=P[Math.min(P.length-1,i+1)]; return hwNear(p,Math.atan2((b.lat-a.lat)*HKY,(b.lng-a.lng)*HKX)); }), runs=[]; let c=null;
-  P.forEach((p,i)=>{ if(c && (p.b || distM(P[c.b],p)>400)){ runs.push(c); c=null; } if(M[i]){ if(!c) c={a:i,b:i}; c.b=i; } }); if(c) runs.push(c);
-  const out=[], stat=(a,b)=>{ let m=0, st=0; for(let i=a+1;i<=b;i++){ const d=distM(P[i-1],P[i]); m+=d; if(P[i].t-P[i-1].t>=20000 && d<60) st++; } return {m,st,v:m/Math.max(1,(P[b].t-P[a].t)/1000)*3.6}; };
-  runs.forEach(r=>{ let {a,b}=r;                                   // 端の、まだ一般道をゆっくり走っている部分を落とす
-    const slow=(i,j)=>{ const s=stat(i,j); return s.v<32||s.st>0; }, step=(i,dir)=>{ let j=i, m=0; while(j+dir>=a&&j+dir<=b&&m<250){ m+=distM(P[j],P[j+dir]); j+=dir; } return j; };
-    for(let g=0;g<40&&a<b;g++){ const j=step(a,1); if(j>=b||!slow(a,j)) break; a=j; } for(let g=0;g<40&&a<b;g++){ const j=step(b,-1); if(j<=a||!slow(j,b)) break; b=j; }
-    const s=stat(a,b), km=s.m/1000; if(km<1.9 || s.v<38 || s.st/km>.45) return;
-    const near=(i,ent)=>{ let best=null; for(let k=Math.max(0,i-12);k<=Math.min(P.length-1,i+12);k++) hwData.nodes.forEach(n=>{ if(/JCT|ジャンクション|PA|SA|パーキング/.test(n[0])) return; const dy=(n[1]-P[k].lat)*HKY; if(dy>900||dy<-900) return; const d=Math.hypot(dy,(n[2]-P[k].lng)*HKX); if(d>900) return;
-        const q=d+Math.abs(k-i)*8+(ent? (/出口$/.test(n[0])?250:n[3]?-80:0) : (/入口$/.test(n[0])&&!/出入口$/.test(n[0])?250:0)); if(!best||q<best.q) best={q,n:n[0]}; }); return best? best.n.replace(/(出入口|入口|出口)$/,'') : ''; };
-    const roads=[]; for(let i=a;i<=b;i++) if(M[i]){ const n=hwData.names[M[i].n]; const l=roads[roads.length-1]; if(l&&l[0]===n) l[1]++; else roads.push([n,1]); }
-    out.push({s:P[a].t,e:P[b].t,km,in:near(a,true),out:near(b,false),roads:[...new Set(roads.filter(x=>x[1]>=8).map(x=>x[0]))]}); });
-  hwCache.set(key,out); return out; }
+/* 走ったルートのうち a〜b の間で、出入口のそばを通った時刻と距離 */
+function hwPass(P, nodes, a, b){ let best=null; for(let i=idxAt(P,a);i<P.length&&P[i].t<=b;i++) for(const n of nodes){ const dy=(n[1]-P[i].lat)*HKY; if(dy>1200||dy<-1200) continue; const d=Math.hypot(dy,(n[2]-P[i].lng)*HKX); if(d<=1200&&(!best||d<best.d)) best={d,t:P[i].t}; } return best; }
+/* 候補：ルートの近くを通った順。文字を入れたら名前で探す */
+function hwCand(P, a, b, txt){ if(!hwData) return []; const by=new Map(); hwData.nodes.forEach(n=>{ if(!by.has(n[0])) by.set(n[0],[]); by.get(n[0]).push(n); }); const q=hwName(txt);
+  if(q) return [...by.keys()].filter(n=>n.includes(q)&&n!==q).sort((x,y)=>x.indexOf(q)-y.indexOf(q)||x.length-y.length).slice(0,10);
+  const out=[]; if(P.length) by.forEach((ns,n)=>{ const h=hwPass(P,ns,a,b); if(h&&h.d<=350) out.push([n,h.t]); }); return out.sort((x,y)=>x[1]-y[1]).map(x=>x[0]).slice(0,16); }
 
 /* ---------- 1日の流れ（乗車・降車・休憩・回送・帰庫・高速）をGPSの時刻に並べる ---------- */
 const REST_COL='#8d6e63', KIKO_COL='#8e44ad', HW_COL='#00a651';
@@ -1337,7 +1319,8 @@ function dayModel(date, track){
   let kiko=null; const last=R.filter(x=>x.s!=null).slice(-1)[0];
   if(P.length&&last&&last.e!=null&&R.every(x=>x.s!=null)){ const ke=toEp(day,day.kiko), end=ke!=null&&ke>last.e?Math.min(ke,T1):T1, set=toEp(day,day.kikoS), lk=kaiso.filter(x=>x.s>=last.e-120000).sort((a,b)=>b.e-a.e)[0];
     const s=set!=null?set : lk&&lk.e>=end-900000? lk.s : last.e, i0=idxAt(P,s), i1=idxAt(P,end); if(end-s>=180000 && s>=T0 && trackKm(P.slice(i0,i1+1))>=.5){ kiko={k:'kiko',s,e:end}; kaiso=kaiso.filter(x=>!(x.s>=s-60000)); } }
-  const hw=!P.length?[] : Array.isArray(day.hw)? day.hw.map(h=>({s:toEp(day,h.s),e:toEp(day,h.e),in:h.in||'',out:h.out||'',roads:[],man:true})).filter(h=>h.s!=null&&h.e!=null).map(h=>{ if(h.e<h.s) h.e+=86400000; h.km=trackKm(P.slice(idxAt(P,h.s),idxAt(P,h.e)+1)); return h; }) : hwFind(P);
+  const hw=(Array.isArray(day.hw)?day.hw:[]).map(h=>{ let s=toEp(day,h.s), e=toEp(day,h.e); if(s!=null&&e!=null&&e<s) e+=86400000; const x=h.r?R.find(y=>y.r.on===h.r):null; return {s,e,in:h.in||'',out:h.out||'',i:x?x.i:null,km:s!=null&&e!=null&&P.length&&s>=T0-60000&&e<=T1+60000? trackKm(P.slice(idxAt(P,s),idxAt(P,e)+1)) : 0}; });
+  R.forEach(x=>{ x.hw=hw.filter(h=>h.i===x.i || (h.i==null&&h.s!=null&&h.e!=null&&x.s!=null&&x.e!=null&&h.s<x.e&&h.e>x.s)); });
   rest.sort((a,b)=>a.s-b.s); kaiso.sort((a,b)=>a.s-b.s);
   const jit=R.filter(x=>x.s!=null&&x.e!=null).map(x=>({k:'jitsu',s:x.s,e:x.e})), order=[jit,rest,kaiso,kiko?[kiko]:[],iv('jitsu'),iv('gei'),iv('kuusha')];
   const state=t=>{ for(const l of order) for(const x of l) if(t>=x.s&&t<=x.e) return x.k; return 'unknown'; };
@@ -1346,36 +1329,57 @@ const stCol=k=>k==='kyukei'?REST_COL : k==='kiko'?KIKO_COL : cv(STATE_COL[k]||'-
 const durTxt=ms=>{ const m=Math.max(1,Math.round(ms/60000)); return m<60? m+'分' : Math.floor(m/60)+'時間'+(m%60?m%60+'分':''); };
 /* 再生中に出すできごと。hold＝2秒止まる */
 function modelEvents(M, a, b, only){ const E=[], ad=x=>esc(shortAddr(x)), add=(t,k,txt,hold,lab)=>{ if(t!=null&&t>=a-1000&&t<=b+1000) E.push({t:Math.min(b,Math.max(a,t)),k,txt,hold,lab}); };
-  M.R.forEach(x=>{ if(only!=null&&x.i!==only) return; add(x.s,'on',`<b>乗車 ${x.i+1}</b> ${tHM(x.s)} ${ad(x.r.from)}`,true); add(x.e,'off',`<b>降車 ${x.i+1}</b> ${x.est?'約':''}${tHM(x.e)} ${ad(x.r.to)}`,true); });
+  M.R.forEach(x=>{ if(only!=null&&x.i!==only) return; add(x.s,'on',`<b>乗車 ${x.i+1}</b> ${tHM(x.s)} ${ad(x.r.from)}`,true); add(x.e,'off',`<b>降車 ${x.i+1}</b> ${x.est?'推定':''}${tHM(x.e)} ${ad(x.r.to)}`,true); });
   if(only==null){ M.rest.forEach(x=>add(x.s,'rest',`<b>${durTxt(x.e-x.s)}休憩</b> ${tHM(x.s)}〜${tHM(x.e)}`,true,durTxt(x.e-x.s)+'休憩'));
     M.kaiso.forEach(x=>add(x.s,'kaiso',`<b>${tHM(x.s)} 回送</b> 〜${tHM(x.e)}（${durTxt(x.e-x.s)}）`,true,tHM(x.s)+' 回送'));
     if(M.kiko) add(M.kiko.s,'kiko',`<b>帰庫ルート</b> ${tHM(M.kiko.s)}〜${tHM(M.kiko.e)}`,false,'帰庫ルート'); }
-  M.hw.forEach(h=>{ add(h.s,'hw',`<b>${h.in?esc(h.in)+'で':''}高速に乗る</b> ${tHM(h.s)}`,false,(h.in?h.in+'で':'')+'高速に乗る'); add(h.e,'hw',`<b>${h.out?esc(h.out)+'で':''}高速を降りる</b> ${tHM(h.e)}`,false,(h.out?h.out+'で':'')+'高速を降りる'); });
+  M.hw.filter(h=>only==null||M.R[only].hw.includes(h)).forEach(h=>{ add(h.s,'hw',`<b>${h.in?esc(h.in)+'で':''}高速に乗る</b> ${tHM(h.s)}`,false,(h.in?h.in+'で':'')+'高速に乗る'); add(h.e,'hw',`<b>${h.out?esc(h.out)+'で':''}高速を降りる</b> ${tHM(h.e)}`,false,(h.out?h.out+'で':'')+'高速を降りる'); });
   return E.sort((x,y)=>x.t-y.t); }
-const hwTxt=h=>`${esc(h.in||'？')} で乗る（${tHM(h.s)}）→ ${esc(h.out||'？')} で降りる（${tHM(h.e)}）${h.km?' '+h.km.toFixed(1)+'km':''}${h.roads&&h.roads.length?'<br><span class="muted">'+h.roads.map(esc).join(' → ')+'</span>':''}`;
+const hwTxt=h=>`${esc(h.in||'？')} で乗る${h.s!=null?'（'+tHM(h.s)+'）':''} → ${esc(h.out||'？')} で降りる${h.e!=null?'（'+tHM(h.e)+'）':''}${h.km>=.1?' '+h.km.toFixed(1)+'km':''}`;
 let focusRide=null;                                                // {date,i}：1営業だけ見ているとき
 function focusOn(date, i){ focusRide=(focusRide&&focusRide.date===date&&focusRide.i===i)||i==null? null : {date,i}; routeKeep=null; renderMap();
   const f=focusRide, M=dayModel(date,dayTrack(date)), x=f&&M.R[i]; if(!map) return; let pts=[];
   if(x){ if(x.s!=null&&x.e!=null&&M.P.length) pts=M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1).map(p=>[p.lat,p.lng]); if(x.r.fromLat!=null) pts.push([x.r.fromLat,x.r.fromLng]); if(x.r.toLat!=null) pts.push([x.r.toLat,x.r.toLng]); } else pts=M.P.map(p=>[p.lat,p.lng]);
   if(pts.length) map.fitBounds(pts,{padding:[50,50],maxZoom:17}); if(f) document.getElementById('map').scrollIntoView({block:'center'}); }
-/* 休憩・回送・帰庫・高速の設定 */
-function openMarks(date){
+/* 休憩・回送・帰庫・高速の設定。ride＝その営業の高速だけを設定する */
+function openMarks(date, ride){
   const M=dayModel(date,dayTrack(date)), day=DB.find(x=>x.date===date); if(!day){ alert('この日の営業データがまだ無い。日報を取り込むと設定できる'); return; }
-  const h=t=>t==null?'':tHM(t), rows={kyukei:M.rest.map(x=>[h(x.s),h(x.e)]), kaiso:M.kaiso.map(x=>[h(x.s),h(x.e)]), hw:M.hw.map(x=>[h(x.s),h(x.e),x.in,x.out])}, hw0=JSON.stringify(rows.hw), k0=hhmmOK(day.kikoS)?tHM(toEp(day,day.kikoS)):'', kE0=hhmmOK(day.kiko)?tHM(toEp(day,day.kiko)):'';
-  const e=openSheet(`<h2>${date.slice(5).replace('-','/')} の休憩・回送・高速</h2><h3>休憩</h3><div id="mk_kyukei"></div><h3>回送</h3><div id="mk_kaiso"></div>
-    <h3>帰庫</h3><div class="tr"><span>帰り始め</span><input type="time" id="mkS" value="${k0}"></div><div class="tr"><span>帰庫</span><input type="time" id="mkE" value="${kE0}"></div><p class="small muted">帰り始めが空なら、最後の降車のあとからを帰庫ルートにします。</p>
-    <h3>高速</h3><div id="mk_hw"></div><p class="small muted">高速はGPSから推定しています。違うところは直せます。</p><div class="msg" id="mkMsg" role="status"></div>
+  const h=t=>t==null?'':tHM(t), P=M.P, one=ride!=null, on1=one?M.R[ride].r.on:'', rows={kyukei:M.rest.map(x=>[h(x.s),h(x.e)]), kaiso:M.kaiso.map(x=>[h(x.s),h(x.e)])}, k0=hhmmOK(day.kikoS)?tHM(toEp(day,day.kikoS)):'', kE0=hhmmOK(day.kiko)?tHM(toEp(day,day.kiko)):'';
+  const all=M.hw.map(x=>({r:x.i!=null?M.R[x.i].r.on:'',s:h(x.s),e:h(x.e),in:x.in,out:x.out,m:x})), other=one?all.filter(x=>!M.R[ride].hw.includes(x.m)):[]; let hw=one?all.filter(x=>M.R[ride].hw.includes(x.m)):all; const blank=()=>({r:on1,s:'',e:'',in:'',out:''}); if(one&&!hw.length) hw=[blank()];
+  const e=openSheet(`<h2>${one?(ride+1)+'番目の営業の高速':date.slice(5).replace('-','/')+' の休憩・回送・高速'}</h2>${one?'':`<h3>休憩</h3><div id="mk_kyukei"></div><h3>回送</h3><div id="mk_kaiso"></div>
+    <h3>帰庫</h3><div class="tr"><span>帰り始め</span><input type="time" id="mkS" value="${k0}"></div><div class="tr"><span>帰庫</span><input type="time" id="mkE" value="${kE0}"></div><p class="small muted">帰り始めが空なら、最後の降車のあとからを帰庫ルートにします。</p><h3>高速</h3>`}
+    <div id="mk_hw"></div><p class="small muted">${P.length?'入口と出口を選ぶと、GPSから時刻が入ります。違っていれば直せます。':'この日はGPS記録がないので、時刻は空のままでも保存できます。'}</p><div class="msg" id="mkMsg" role="status"></div>
     <button class="wide main" id="mkSave">保存</button><button class="wide" id="mkX">閉じる</button>`), q=i=>e.querySelector('#'+i);
   const read=k=>{ rows[k]=[...e.querySelectorAll('#mk_'+k+' .mkr')].map(r=>[...r.querySelectorAll('input')].map(x=>x.value.trim())); };
-  const draw=k=>{ q('mk_'+k).innerHTML=rows[k].map((r,i)=>`<div class="mkr tr"><input type="time" aria-label="始まり" value="${esc(r[0])}">〜<input type="time" aria-label="終わり" value="${esc(r[1])}">${k==='hw'?`<button class="icon-btn mkd" data-i="${i}">削除</button><label class="small">入口 <input type="text" value="${esc(r[2])}" style="width:110px"></label><label class="small">出口 <input type="text" value="${esc(r[3])}" style="width:110px"></label>`:`<button class="icon-btn mkd" data-i="${i}">削除</button>`}</div>`).join('')+`<button class="icon-btn mka">＋ 追加</button>`;
-    q('mk_'+k).querySelectorAll('.mkd').forEach(b=>b.onclick=()=>{ read(k); rows[k].splice(+b.dataset.i,1); draw(k); }); q('mk_'+k).querySelector('.mka').onclick=()=>{ read(k); rows[k].push(['','','','']); draw(k); }; };
-  ['kyukei','kaiso','hw'].forEach(draw); q('mkX').onclick=closeSheet;
-  q('mkSave').onclick=()=>{ ['kyukei','kaiso','hw'].forEach(read); const all=['kyukei','kaiso','hw'].map(k=>rows[k]=rows[k].filter(r=>r.some(x=>x)));
-    if(all.some(l=>l.some(r=>!r[0]||!r[1]))){ q('mkMsg').textContent='始まりと終わりの両方を入れてください'; return; }
-    const run=Object.assign({},day.run,{kyukei:rows.kyukei.map(r=>[r[0],r[1]]),kaiso:rows.kaiso.map(r=>[r[0],r[1]])}); if(M.kiko&&!q('mkS').value&&(day.run&&day.run.kaiso||[]).length>rows.kaiso.length&&!day.marks) run.kaiso=run.kaiso.concat((day.run.kaiso||[]).filter(a=>toEp(day,a[0])>=M.kiko.s-60000));
-    if(runOverlaps({kyukei:run.kyukei,kaiso:run.kaiso})){ q('mkMsg').textContent='時間が重なっています'; return; }
-    day.run=run; day.marks=1; if(q('mkS').value) day.kikoS=q('mkS').value; else delete day.kikoS; if(q('mkE').value!==kE0) day.kiko=q('mkE').value;
-    if(JSON.stringify(rows.hw.map(r=>r.slice(0,4)))!==hw0) day.hw=rows.hw.map(r=>({s:r[0],e:r[1],in:r[2],out:r[3]}));
+  const draw=k=>{ q('mk_'+k).innerHTML=rows[k].map((r,i)=>`<div class="mkr tr"><input type="time" aria-label="始まり" value="${esc(r[0])}">〜<input type="time" aria-label="終わり" value="${esc(r[1])}"><button class="icon-btn mkd" data-i="${i}">削除</button></div>`).join('')+`<button class="icon-btn mka">＋ 追加</button>`;
+    q('mk_'+k).querySelectorAll('.mkd').forEach(b=>b.onclick=()=>{ read(k); rows[k].splice(+b.dataset.i,1); draw(k); }); q('mk_'+k).querySelector('.mka').onclick=()=>{ read(k); rows[k].push(['','']); draw(k); }; };
+  if(!one) ['kyukei','kaiso'].forEach(draw);
+  const range=x=>{ const y=M.R.find(z=>x.r&&z.r.on===x.r); if(!P.length) return [0,0]; if(y&&y.s!=null) return [y.s-120000,(y.e!=null?y.e:y.s+3*3600000)+120000]; return [M.T0,M.T1]; };
+  const nodesOf=n=>{ const c=hwName(n); return c&&hwData?hwData.nodes.filter(z=>z[0]===c):[]; };
+  const autoT=(x,f)=>{ if(!P.length||!hwData) return; let [a,b]=range(x); if(f==='out'&&x.s){ const t=toEp(day,x.s); if(t!=null) a=Math.max(a,t+60000); } const p=hwPass(P,nodesOf(x[f]),a,b); if(p) x[f==='in'?'s':'e']=tHM(p.t); };
+  const drawHw=foc=>{ q('mk_hw').innerHTML=hw.map((x,i)=>`<div class="hwr" data-i="${i}">
+      ${one?'':`<label class="f">どの営業<select class="hR"><option value="">空車・帰庫など</option>${M.R.map(y=>`<option value="${esc(y.r.on)}" ${x.r===y.r.on?'selected':''}>${y.i+1}番目 ${esc(y.r.on)} ${esc(shortAddr(y.r.from)).slice(0,12)}</option>`).join('')}</select></label>`}
+      ${[['in','入口','s','乗った時刻'],['out','出口','e','降りた時刻']].map(([f,l,t,tl])=>`<div class="hwf"><label class="f">${l}<input type="text" class="hN" data-f="${f}" autocomplete="off" value="${esc(x[f])}"></label><label class="f">${tl}<input type="time" class="hT" data-f="${t}" value="${esc(x[t])}"></label></div><div class="hwc" data-f="${f}"></div>`).join('')}
+      <button class="icon-btn hD">この高速を削除</button></div>`).join('')+`<button class="icon-btn" id="hwAdd">＋ 高速を追加</button>`;
+    q('mk_hw').querySelectorAll('.hwr').forEach(el=>{ const x=hw[+el.dataset.i], S=f=>el.querySelector('.hwc[data-f="'+f+'"]');
+      const chips=f=>{ ['in','out'].forEach(g=>{ if(g!==f) S(g).innerHTML=''; }); let [a,b]=range(x); if(f==='out'&&x.s){ const t=toEp(day,x.s); if(t!=null) a=Math.max(a,t+30000); } const c=hwCand(P,a,b,x[f]).filter(n=>f!=='out'||n!==hwName(x.in));
+        S(f).innerHTML=c.map(n=>`<button type="button" class="icon-btn">${esc(n)}</button>`).join('')||(hwData?'':'<span class="small muted">候補を読み込み中、または取得できません。名前は直接入力できます。</span>');
+        S(f).querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{ x[f]=c[j]; autoT(x,f); drawHw(); }); };
+      el.querySelectorAll('.hN').forEach(n=>{ const f=n.dataset.f; n.onfocus=()=>chips(f); n.oninput=()=>{ x[f]=n.value.trim(); chips(f); }; n.onchange=()=>{ x[f]=n.value.trim(); if(nodesOf(x[f]).length){ autoT(x,f); el.querySelectorAll('.hT').forEach(t=>{ t.value=x[t.dataset.f]; }); } }; });
+      el.querySelectorAll('.hT').forEach(t=>t.onchange=()=>{ x[t.dataset.f]=t.value; }); const r=el.querySelector('.hR'); if(r) r.onchange=()=>{ x.r=r.value; if(x.in) autoT(x,'in'); if(x.out) autoT(x,'out'); drawHw(); };
+      el.querySelector('.hD').onclick=()=>{ hw.splice(+el.dataset.i,1); drawHw(); };
+      if(!x.in) chips('in'); else if(!x.out) chips('out'); });
+    q('hwAdd').onclick=()=>{ hw.push(blank()); drawHw(); }; };
+  drawHw(); if(!hwData) hwLoad().then(d=>{ if(d && document.body.contains(e) && !(document.activeElement&&document.activeElement.classList.contains('hN')&&document.activeElement.value)) drawHw(); });
+  q('mkX').onclick=closeSheet;
+  q('mkSave').onclick=()=>{ hw=hw.filter(x=>x.in||x.out||x.s||x.e);
+    if(hw.some(x=>!x.in||!x.out)){ q('mkMsg').textContent='高速は、入口と出口の両方を入れてください'; drawHw(); return; }
+    if(!one){ ['kyukei','kaiso'].forEach(k=>{ read(k); rows[k]=rows[k].filter(r=>r.some(x=>x)); });
+      if(['kyukei','kaiso'].some(k=>rows[k].some(r=>!r[0]||!r[1]))){ q('mkMsg').textContent='休憩・回送は、始まりと終わりの両方を入れてください'; return; }
+      const run=Object.assign({},day.run,{kyukei:rows.kyukei,kaiso:rows.kaiso}); if(M.kiko&&!q('mkS').value&&(day.run&&day.run.kaiso||[]).length>rows.kaiso.length&&!day.marks) run.kaiso=run.kaiso.concat((day.run.kaiso||[]).filter(a=>toEp(day,a[0])>=M.kiko.s-60000));
+      if(runOverlaps({kyukei:run.kyukei,kaiso:run.kaiso})){ q('mkMsg').textContent='休憩・回送の時間が重なっています'; return; }
+      day.run=run; day.marks=1; if(q('mkS').value) day.kikoS=q('mkS').value; else delete day.kikoS; if(q('mkE').value!==kE0) day.kiko=q('mkE').value; }
+    day.hw=other.concat(hw).map(x=>({r:x.r||'',s:x.s||'',e:x.e||'',in:x.in,out:x.out}));
     save(); closeSheet(); renderCurrent(); }; }
 /* 状態の色・名前 */
 const STATE_COL={jitsu:'--s1', kuusha:'--muted', gei:'--s3', kaiso:'--s4', unknown:'--s5'};
@@ -1385,13 +1389,13 @@ function routeLegendHTML(M){
   return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px">'+it.map(([n,c])=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:4px;border-radius:2px;background:${c};display:inline-block"></i>${n}</span>`).join('')+
     `<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:8px;border:3px solid ${HW_COL};border-left:none;border-right:none;display:inline-block"></i>高速</span></div>`+
     (M&&M.hw.length?`<div class="small" style="margin-top:6px"><b>高速</b>${M.hw.map(h=>'<div>'+hwTxt(h)+'</div>').join('')}</div>`:'')+
-    (M&&!hwData?'<div class="small muted">高速のデータを読み込み中、または取得できていません。</div>':'')+(M&&M.R.some(x=>x.est)?'<div class="small muted">降車時刻が日報に無いものは、GPSから推定しています（約）。</div>':'');
+    (M&&M.R.some(x=>x.est)?'<div class="small muted">降車時刻が日報に無いものは、GPSから推定し、「推定」と付けています。</div>':'');
 }
-function offTxt(M,i,r){ const x=M&&M.R[i]; return hhmmOK(r.off)? r.off : x&&x.e!=null? '約'+tHM(x.e) : '？'; }
-function focusHTML(date,M,i,r,drawn){ const x=M&&M.R[i], P=x&&x.s!=null&&x.e!=null? M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1) : [], hw=x&&x.e!=null? M.hw.filter(h=>h.s<x.e&&h.e>x.s) : [];
+function offTxt(M,i,r){ const x=M&&M.R[i]; return hhmmOK(r.off)? r.off : x&&x.e!=null? '推定'+tHM(x.e) : '？'; }
+function focusHTML(date,M,i,r,drawn){ const x=M&&M.R[i], P=x&&x.s!=null&&x.e!=null? M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1) : [], hw=x?x.hw:[];
   return `<div class="row" style="align-items:center; gap:6px"><button class="icon-btn" id="foPrev" aria-label="前の営業">‹</button><b>${i+1}番目の営業</b><button class="icon-btn" id="foNext" aria-label="次の営業">›</button><button class="icon-btn" id="foAll">1日全部を見る</button></div>
     <div style="margin-top:6px"><b>乗車</b> ${esc(r.on)} ${esc(shortAddr(r.from))}<br><b>降車</b> ${offTxt(M,i,r)} ${esc(shortAddr(r.to))}<br>${fmtYen(r.fare)}${drawn&&P.length>1?`・${trackKm(P).toFixed(1)}km・${durTxt(x.e-x.s)}`:''}</div>
-    ${hw.length?'<div style="margin-top:4px"><b>高速</b> '+hw.map(hwTxt).join('<br>')+'</div>':drawn&&hwData?'<div class="muted small">高速の利用は見つかりませんでした。</div>':''}${drawn?'':'<div class="muted small">この営業のGPS記録がないので、直線で表示しています。</div>'}`; }
+    ${hw.length?'<div style="margin-top:4px"><b>高速</b> '+hw.map(hwTxt).join('<br>')+'</div>':''}<button class="icon-btn" id="foHw" style="margin-top:6px">${hw.length?'高速を直す':'＋ 高速を設定'}</button>${drawn?'':'<div class="muted small">この営業のGPS記録がないので、直線で表示しています。</div>'}`; }
 /* HH:MM を、その乗務（基準時刻refMs）に合うエポック時刻へ。日跨ぎは翌日扱い */
 function hmToEpochForShift(hm, refMs){ if(!hm) return null; const ref=new Date(refMs); const p=String(hm).split(':');
   let d=new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), +p[0], +p[1], 0).getTime();
@@ -1546,7 +1550,7 @@ function drawStateRoute(track, M, winS, winE, only){
   if(pts.length<2) pts=track.points; if(pts.length<2) return 0;
   if(only!=null){ const x=M.R[only]; if(!x||x.s==null||x.e==null) return 0; pts=M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1); if(pts.length<3) return 0; }
   const a=pts[0].t, b=pts[pts.length-1].t;
-  showRoute(pts, p=>stCol(only!=null?'jitsu':M.state(p.t)), {ev:modelEvents(M,a,b,only), hw:M.hw, only, rest:M.rest});
+  showRoute(pts, p=>stCol(only!=null?'jitsu':M.state(p.t)), {ev:modelEvents(M,a,b,only), hw:M.hw.filter(h=>h.s!=null&&h.e!=null), only, rest:M.rest});
   return 1;   // 0なら直線フォールバックに使う
 }
 /* 出庫(13時)をまたぐ時間帯は勤務の頭に寄せて並べる */
@@ -1556,13 +1560,13 @@ function renderDayTimeline(date, rides, M){
   const el=document.getElementById('mapMemoList'); if(!el) return;
   if(!rides.length){ el.innerHTML='<p class="muted small" style="margin:6px 0">この日の営業データが無い。</p>'; return; }
   const f=focusRide&&focusRide.date===date?focusRide.i:null;
-  const rows=rides.map((r,i)=>{ const x=M&&M.R[i], hw=x&&x.e!=null? M.hw.filter(h=>h.s<x.e&&h.e>x.s) : [];
+  const rows=rides.map((r,i)=>{ const x=M&&M.R[i], hw=x?x.hw:[];
     return {t:x&&x.s!=null?x.s:shiftMin(toMin(r.on)), html:`<tr${f===i?' style="background:var(--surface2)"':''}>
     <td>${esc(r.on)}</td><td><button class="icon-btn foR" data-i="${i}" aria-label="${i+1}番目の営業だけ地図に表示" style="min-width:40px;${f===i?'background:var(--accent);color:#fff':''}">${i+1}</button></td><td style="text-align:left">${esc(shortAddr(r.from))} → ${esc(shortAddr(r.to))}${hw.map(h=>`<div class="small" style="color:${HW_COL}">高速 ${esc(h.in||'？')} → ${esc(h.out||'？')}</div>`).join('')}</td>
     <td>${fmtYen(r.fare)}</td><td class="small" style="text-align:left">${(r.type||'')}${r.outlier?' ⚠':''}${r.cat?' 🏷'+esc(r.cat):''} ${esc(r.memo)}</td></tr>`}; });
   if(M){ const add=(x,l,c)=>rows.push({t:x.s,html:`<tr><td>${tHM(x.s)}</td><td></td><td colspan="3" style="text-align:left"><b style="color:${c}">${l}</b> <span class="small muted">${tHM(x.s)}〜${tHM(x.e)}</span></td></tr>`});
     M.rest.forEach(x=>add(x,durTxt(x.e-x.s)+'休憩',REST_COL)); M.kaiso.forEach(x=>add(x,durTxt(x.e-x.s)+'回送',cv('--s4'))); if(M.kiko) add(M.kiko,'帰庫ルート',KIKO_COL);
-    M.hw.filter(h=>!M.R.some(x=>x.s!=null&&x.e!=null&&h.s<x.e&&h.e>x.s)).forEach(h=>add(h,'高速 '+esc(h.in||'？')+' → '+esc(h.out||'？'),HW_COL)); }
+    M.hw.filter(h=>h.s!=null&&h.e!=null&&!M.R.some(x=>x.hw.includes(h))).forEach(h=>add(h,'高速 '+esc(h.in||'？')+' → '+esc(h.out||'？'),HW_COL)); }
   rows.sort((a,b)=>a.t-b.t);
   el.innerHTML=`<div class="row" style="align-items:center;margin:14px 0 8px"><h2 style="font-size:14px;margin:0">${date}(${wdayOf(date)}) の営業ルート</h2><button class="icon-btn" id="mkOpen">休憩・回送・高速を設定</button></div>`+
     `<p class="small muted" style="margin:0 0 6px">番号を押すと、その営業だけ地図に出ます。</p><div style="overflow-x:auto"><table><thead><tr><th>時刻</th><th>#</th><th style="text-align:left">乗車地 → 降車地</th><th>料金</th><th style="text-align:left">種別・メモ</th></tr></thead><tbody>`+
