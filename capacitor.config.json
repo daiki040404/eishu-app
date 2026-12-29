@@ -9,5 +9,8 @@
         "google.com"
       ]
     }
+  },
+  "ios": {
+    "zoomEnabled": true
   }
 }

@@ -48,7 +48,7 @@ header h1{font-size:18px; margin:0; font-weight:700; letter-spacing:.02em}
 button{font-family:inherit; cursor:pointer}
 .icon-btn{background:var(--surface2); color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:13px}
 .icon-btn:hover{border-color:var(--accent)}
-nav.tabs{display:flex; gap:4px; padding:8px 14px 0; background:var(--surface); overflow-x:auto; border-bottom:1px solid var(--border); position:sticky; top:calc(53px + env(safe-area-inset-top, 0px)); z-index:490}
+nav.tabs{display:flex; gap:4px; padding:8px 14px 0; background:var(--surface); overflow-x:auto; border-bottom:1px solid var(--border); position:sticky; top:var(--hh, 53px); z-index:490}
 nav.tabs button{
   background:transparent; border:none; color:var(--ink2); font-size:14px;
   padding:8px 14px; border-radius:8px 8px 0 0; white-space:nowrap; border-bottom:2px solid transparent;
@@ -98,7 +98,7 @@ main{padding:16px; max-width:1100px; margin:0 auto}
 .cmp-grip:active{cursor:grabbing}
 /* 稼働時間（実車/空車/迎車/回送）の区間入力 */
 .run-tag{display:inline-block; min-width:40px; font-size:11px; padding:1px 7px; border-radius:6px; color:#fff; text-align:center; margin-right:4px}
-.run-tag.jitsu{background:var(--s1)} .run-tag.kuusha{background:var(--muted)} .run-tag.gei{background:var(--s3)} .run-tag.kaiso{background:var(--s4)}
+.run-tag.jitsu{background:var(--s1)} .run-tag.kuusha{background:var(--muted)} .run-tag.gei{background:var(--s3)} .run-tag.kaiso{background:var(--s4)} .run-tag.kyukei{background:#8d6e63}
 .run-iv{display:inline-flex; align-items:center; gap:2px; margin-right:8px; flex-wrap:wrap}
 .run-iv .rsel{padding:2px 4px; font-size:12px}
 .runDel{background:none; border:none; color:var(--s8); cursor:pointer; font-size:13px}
@@ -146,7 +146,10 @@ tr:hover td{background:var(--surface2)}
 #routeBar input[type=range]{flex:1; min-width:0; height:28px}
 #routeBar button{font-size:12px; padding:5px 9px}
 .rt-lab{position:absolute; transform:translate(-50%,-50%); white-space:nowrap; font-size:11px; font-weight:700; line-height:1; padding:3px 6px; border-radius:10px; background:#fff; color:#111; border:1.5px solid #111}
-.rt-lab.s{background:#1565c0; color:#fff; border-color:#fff} .rt-lab.up{margin-top:-24px} .rt-lab.g{background:#c62828; color:#fff; border-color:#fff} .rt-lab.p{background:#ffd54f}
+.rt-lab.s{background:#1565c0; color:#fff; border-color:#fff} .rt-lab.up{margin-top:-24px} .rt-lab.g{background:#c62828; color:#fff; border-color:#fff} .rt-lab.p{background:#ffd54f} .rt-lab.hw{background:#00a651; color:#fff; border-color:#fff} .rt-lab.kk{background:#8e44ad; color:#fff; border-color:#fff}
+#rtNow{position:absolute; top:10px; left:54px; right:10px; z-index:1150; pointer-events:none; text-align:center}
+#rtNow span{display:inline-block; background:rgba(20,20,20,.92); color:#fff; border-radius:10px; padding:8px 12px; font-size:14px; line-height:1.4; border-left:6px solid #888; text-align:left; box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#map.fs #rtNow{top:calc(10px + env(safe-area-inset-top, 0px))}
 #mapCtl button{width:46px; height:46px; border-radius:50%; background:var(--surface); color:var(--ink); border:1px solid var(--border); font-size:20px; box-shadow:0 2px 8px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; cursor:pointer}
 #mapCtl button.on{background:var(--accent); color:#fff; border-color:var(--accent)}
 .loc-ico .arr{color:var(--s8); font-size:22px; line-height:1; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; transition:transform .15s}
@@ -221,6 +224,43 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
 .leaflet-div-icon{background:transparent; border:none}
 .ev-win b{color:var(--ink)}
 @media(max-width:600px){ .chart-wrap{height:260px} #map{height:420px} main{padding:12px} }
+:root{--hh:53px}
+/* 2本指の拡大縮小だけ使う。ダブルタップでの拡大と、入力欄をタップしたときの自動拡大（iPhoneは16px未満で起きる）を止める */
+html,body{touch-action:manipulation; -webkit-text-size-adjust:100%}
+@media (pointer:coarse){ input,select,textarea,.cmp-chip select,.cmp-chip input,.eig-grid input,.eig-grid select,.run-iv .rsel{font-size:16px !important} }
+header #shiftBtn{font-weight:700; border-color:var(--accent); white-space:nowrap}
+header #shiftBtn.active{background:#c62828; border-color:#c62828; color:#fff}
+@media(max-width:600px){ header{gap:6px; padding-left:10px; padding-right:10px} header .pc{display:none} header h1{font-size:15px; letter-spacing:0} .sync-badge{padding:3px 6px; font-size:11px; white-space:nowrap} header .icon-btn{padding:7px 8px; font-size:12px} header .spacer{display:none} header #shiftBtn{margin-left:auto} #routeBar .muted{display:none} }
+#rbS{width:84px; padding:4px 6px}
+.cond{flex-basis:100%; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 14px}
+.cond .grp{background:none; border:none; border-bottom:1px solid var(--grid); border-radius:0; padding:9px 0; gap:6px; flex-wrap:wrap}
+.cond .grp:last-child{border-bottom:none}
+.cond label.chip{min-width:78px; font-size:13px; color:var(--ink2); padding:0}
+#condBtn{padding:9px 16px; font-size:14px; font-weight:600}
+#condBtn[aria-expanded="true"],#condBtn.on{border-color:var(--accent)}
+.ev-grid{display:grid; grid-template-columns:70px 1fr auto; align-items:center; border-bottom:1px solid var(--grid)}
+.ev-grid.head{font-size:11px; color:var(--muted); text-align:center; padding:2px 0 5px}
+.ev-grid .c{display:flex; justify-content:center; padding:10px 0; cursor:pointer}
+.ev-grid .c input{width:20px; height:20px}
+.ev-grid .b{padding:8px 8px 8px 4px; min-width:0; font-size:13px}
+#sheet{position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:20px calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px))}
+#sheet .box{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px; width:100%; max-width:440px; max-height:100%; overflow:auto}
+#sheet h2{font-size:18px; margin:0 0 10px}
+#sheet h3{font-size:14px; margin:16px 0 6px}
+#sheet p, #sheet li{font-size:14px; line-height:1.7; margin:0 0 8px; color:var(--ink2)}
+#sheet .wide{display:block; width:100%; min-height:46px; border-radius:10px; font-size:16px; font-weight:600; margin-top:10px; border:1px solid var(--border); background:var(--surface2); color:var(--ink)}
+#sheet .main{background:#1f6fd0; color:#fff; border-color:transparent}
+#sheet .danger{background:none; color:var(--s8)}
+#sheet .f{display:block; font-size:13px; color:var(--ink2); margin:0 0 10px}
+#sheet .f input,#sheet .f textarea{display:block; width:100%; min-width:0; min-height:42px; font-size:16px; margin-top:3px; font-family:inherit}
+#sheet .f textarea{min-height:76px}
+#sheet .three{display:grid; grid-template-columns:repeat(3,1fr); gap:0 8px}
+#sheet .three>*{min-width:0}
+#sheet .tr{display:flex; align-items:center; gap:6px; margin:0 0 8px; font-size:13px; flex-wrap:wrap}
+#sheet .tr>span:first-child{min-width:74px}
+#sheet .tr input{font-size:16px; min-height:40px; min-width:0; padding:4px 6px}
+#sheet .tr input[type=time]{flex:1 1 84px; max-width:130px}
+#sheet .msg{font-size:13px; min-height:20px; color:var(--s8)}
 </style>
 <script src="native-bridge.js"></script>
 </head>
@@ -229,8 +269,9 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
   <h1>営収分析</h1>
   <span class="sync-badge" id="syncBadge">同期: 接続中…</span>
   <div class="spacer"></div>
-  <button class="icon-btn" id="valuesBtn">123 数値OFF</button>
-  <button class="icon-btn" id="themeBtn">☾ / ☀</button>
+  <button class="icon-btn" id="valuesBtn">123<span class="pc"> 数値OFF</span></button>
+  <button class="icon-btn" id="themeBtn">☾<span class="pc"> </span>/<span class="pc"> </span>☀</button>
+  <button class="icon-btn" id="shiftBtn">▶ 乗務開始</button>
 </header>
 
 <nav class="tabs" id="tabs">
@@ -242,6 +283,10 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
 <main>
   <!-- global filter -->
   <div class="filters" id="globalFilters">
+    <button class="icon-btn" id="condBtn" aria-expanded="false" aria-controls="condPanel">条件 <span id="condN"></span></button>
+    <span class="small muted" id="condInfo"></span>
+    <button class="icon-btn" id="condClear" style="display:none">条件を消す</button>
+    <div id="condPanel" class="cond" style="display:none">
     <div class="grp" id="grpCal" style="position:relative">
       <label class="chip">乗務日</label>
       <button class="icon-btn" id="calBtn" style="padding:4px 10px">📅 選択</button>
@@ -261,12 +306,23 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
         <option>晴れ</option><option>曇り</option><option>雨</option><option>雪</option></select>
     </div>
     <div class="grp">
-      <label class="chip">出庫</label>
+      <label class="chip">出庫時間</label>
       <select id="fShukkoFrom"></select><span class="muted small">〜</span><select id="fShukkoTo"></select><span class="muted small">時</span>
     </div>
     <div class="grp" id="grpSeason">
       <label class="chip">シーズン</label>
       <select id="fSeason"><option value="">全期間</option></select>
+    </div>
+    <div class="grp" id="grpPeriod">
+      <label class="chip">期間</label>
+      <input type="date" id="fFrom"><span class="muted small">〜</span><input type="date" id="fTo">
+      <button class="icon-btn" id="fClear" style="padding:3px 8px">×</button>
+    </div>
+        <div class="grp" id="grpCat">
+          <label class="chip">客カテゴリ</label>
+          <select id="mapCat"><option value="">全て</option></select>
+          <button class="icon-btn" id="mapCatAdd" style="padding:3px 8px" aria-label="新しいカテゴリを作る">＋</button>
+        </div>
     </div>
     <div class="grp" id="grpCmp" style="position:relative">
       <label class="chip">シーズン比較</label>
@@ -281,7 +337,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
       <div id="seaPop" class="cal-pop" style="display:none; width:340px">
         <div class="small muted" style="margin-bottom:6px">期間を選んで名前をつけて追加</div>
         <div class="row" style="gap:6px; align-items:flex-end; flex-wrap:wrap">
-          <div class="field"><label class="small">名前</label><input type="text" id="seaPopName" placeholder="お盆" style="min-width:100px"></div>
+          <div class="field"><label class="small">名前</label><input type="text" id="seaPopName" style="min-width:100px"></div>
           <div class="field"><label class="small">開始</label><input type="date" id="seaPopStart"></div>
           <div class="field"><label class="small">終了</label><input type="date" id="seaPopEnd"></div>
           <button class="icon-btn" id="seaPopAdd">追加</button>
@@ -289,11 +345,6 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
         <div class="small muted" style="margin:10px 0 4px; padding-top:8px; border-top:1px solid var(--border)">登録済み（名前・期間を直す／削除）</div>
         <div id="seaPopList"></div>
       </div>
-    </div>
-    <div class="grp" id="grpPeriod">
-      <label class="chip">期間</label>
-      <input type="date" id="fFrom"><span class="muted small">〜</span><input type="date" id="fTo">
-      <button class="icon-btn" id="fClear" style="padding:3px 8px">×</button>
     </div>
     <div class="grp">
       <label class="chip">配車</label>
@@ -325,7 +376,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
           <button data-m="uriage" class="active">営収</button>
           <button data-m="kaisu">乗車数</button>
           <button data-m="jitsu">実車時間</button>
-          <button data-m="wage">実質時給</button>
+          <button data-m="wage">1時間当たり平均</button>
         </div>
       </div>
       <div class="chart-wrap"><canvas id="sumChart"></canvas></div>
@@ -342,12 +393,12 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
   <!-- MAP -->
   <section class="view" id="view-map">
     <div class="card">
-      <h2>乗車地マップ <span class="sub">町丁目レベル・点＋ヒート</span></h2>
+      <h2>乗車地マップ</h2>
       <div class="filters">
         <div class="seg" id="mapMode">
-          <button data-m="tanka" class="active">乗降地と単価</button>
-          <button data-m="heat">乗車ヒート</button>
+          <button data-m="tanka" class="active">乗車地と単価</button>
           <button data-m="day">営業ルート</button>
+          <button data-m="heat">乗車ヒート</button>
           <button data-m="nopick">乗せられない場所</button>
         </div>
         <div class="grp">
@@ -358,17 +409,10 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
           <label class="small" title="過去に乗せた場所を、今の時刻の前後30分だけ表示"><input type="checkbox" id="rtimeOn"> ⏰ 現在時刻±30分</label>
           <button class="icon-btn" id="odClear" style="padding:3px 8px">選択クリア</button>
         </div>
-        <div class="grp">
-          <label class="chip">客カテゴリ</label>
-          <select id="mapCat"><option value="">全て</option></select>
-          <button class="icon-btn" id="mapCatAdd" style="padding:3px 8px" title="新しいカテゴリを作る">＋</button>
-        </div>
         <button class="icon-btn" id="locBtn">📍 現在地</button>
         <button class="icon-btn" id="oriBtn">🧭 N固定</button>
         <button class="icon-btn" id="fsBtn">⛶ 全画面</button>
         <span style="position:relative; display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap">
-          <button class="icon-btn" id="shiftBtn" style="padding:3px 10px">▶ 乗務開始</button>
-          <span class="small muted" id="shiftStat"></span>
           <span id="shiftList" style="display:inline-flex; gap:4px; flex-wrap:wrap; align-items:center"></span>
           <div id="shiftPop" class="cal-pop" style="display:none; width:260px"></div>
         </span>
@@ -381,7 +425,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
           <input type="date" id="evDate" style="padding:4px 6px">
           <button class="icon-btn" id="evToday" style="padding:3px 8px">今日</button>
         </div>
-        <div class="grp">
+        <div class="grp" style="display:none">
           <label class="small"><input type="checkbox" id="evTimeOn"> ⏰ 時刻で絞る</label>
           <div class="seg" id="evTimeMode">
             <button data-t="now" class="active">現在時刻</button>
@@ -406,7 +450,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
       <details id="evPaste">
         <summary class="small muted" style="cursor:pointer">JSONを貼り付けて取り込む</summary>
         <p class="small muted" style="margin:8px 0 4px">イベント情報＋場所（住所か座標）をJSONで貼って「取り込む」。座標は住所から自動取得。</p>
-        <textarea id="evBox" placeholder='{"date":"2026-09-07","events":[{"name":"…","venue":"東京ドーム","address":"東京都文京区後楽1-3-61","open":"16:00","start":"18:00","end":"20:30"}]}'></textarea>
+        <textarea id="evBox"></textarea>
         <div class="row" style="margin-top:8px">
           <button class="icon-btn" id="evImport">取り込む</button>
           <button class="icon-btn" id="evCopy">イベントをJSONでコピー(控え)</button>
@@ -424,7 +468,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
   <section class="view" id="view-data">
     <div class="card">
       <h2>日報データ取り込み</h2>
-      <textarea id="pasteBox" placeholder='{"date":"2026-08-16", ... , "rides":[ ... ]}'></textarea>
+      <textarea id="pasteBox"></textarea>
       <div class="row" style="margin-top:8px">
         <button class="icon-btn" id="importBtn">取り込む</button>
         <button class="icon-btn" id="copyBtn">全データをJSONでコピー</button>
@@ -434,7 +478,7 @@ code.k{background:var(--surface2); padding:1px 5px; border-radius:4px; font-size
     </div>
     <div class="card">
       <h2>🎪 今日のイベント <span class="sub" id="evCountData"></span></h2>
-      <textarea id="evBoxData" placeholder='{"date":"2026-09-07","events":[{"name":"…","venue":"東京ドーム","address":"東京都文京区後楽1-3-61","open":"16:00","start":"18:00","end":"20:30"}]}'></textarea>
+      <textarea id="evBoxData"></textarea>
       <div class="row" style="margin-top:8px">
         <button class="icon-btn" id="evImportData">取り込む</button>
         <button class="icon-btn" id="evAiCopyData">イベント収集の指示文をコピー</button>
@@ -724,7 +768,7 @@ function metricValue(m, n, metric, avg){
   return 0;
 }
 function metricUnit(metric){ return (metric==='uriage'||metric==='wage'||metric==='tanka')?'yen':(metric==='jitsu'?'min':(metric==='rate'?'pct':'kai')); }
-function metricNameJP(metric){ return {uriage:'営収',count:'乗車数',jitsu:'実車時間',rate:'実車率',wage:'実質時給',tanka:'客単価'}[metric]||metric; }
+function metricNameJP(metric){ return {uriage:'営収',count:'乗車数',jitsu:'実車時間',rate:'実車率',wage:'1時間当たり平均',tanka:'客単価'}[metric]||metric; }
 function fmtMetric(v, metric){ const u=metricUnit(metric); return u==='yen'?fmtYen(v):u==='min'?fmtMin(v):u==='pct'?(v+'%'):(v+'回'); }
 
 /* ---------- Chart.js 共通 ---------- */
@@ -798,7 +842,7 @@ function renderSummary(){
     [avg?'1乗務平均営収':'営収合計', fmtYen(avg? m.uriage/nd : m.uriage)],
     [avg?'乗車数(平均)':'乗車数', (avg? (m.rc/nd).toFixed(1) : m.rc)+' 回'],
     [avg?'実車時間(平均)':'実車時間', fmtMin(avg? m.jitsu/nd : m.jitsu)],
-    ['実質時給', fmtYen(m.wage)+'<small>/h</small>'],
+    ['1時間当たり平均', fmtYen(m.wage)+'<small>/h</small>'],
     ['客単価', fmtYen(m.tanka)],
     ['実車率', (m.jisRt?m.jisRt.toFixed(1):'-')+'<small>%</small>'],
     ['空転', (avg? (m.kutenN/nd).toFixed(1) : m.kutenN)+'回 <small>'+fmtYen(avg? m.kutenFare/nd : m.kutenFare)+'</small>'],
@@ -882,7 +926,7 @@ function renderSumCompare(){
   } else top.style.display='none';
   buildCmpIndividual('sumCmpList', items, sumSeriesForDays, false);
 }
-function metricLabel(m){ return {uriage:'営収',kaisu:'乗車数',jitsu:'実車時間(分)',wage:'実質時給(¥/h)',fare:'売上(料金)',count:'営業回数',tanka:'客単価',rate:'実車率(%)'}[m]||m; }
+function metricLabel(m){ return {uriage:'営収',kaisu:'乗車数',jitsu:'実車時間(分)',wage:'1時間当たり平均(¥/h)',fare:'売上(料金)',count:'営業回数',tanka:'客単価',rate:'実車率(%)'}[m]||m; }
 
 /* ---------- 時間別 ---------- */
 let hrMetric='fare', hrView='chart', hrAgg='total';
@@ -894,7 +938,7 @@ function renderHourly(){
     ['売上(料金)', fmtYen(m.fare)],
     ['客単価', fmtYen(m.tanka)],
     ['実車時間', fmtMin(m.jitsu)],
-    ['実質時給', fmtYen(m.wage)+'<small>/h</small>'],
+    ['1時間当たり平均', fmtYen(m.wage)+'<small>/h</small>'],
     ['空転', m.kutenN+'回 <small>'+fmtYen(m.kutenFare)+'</small>']
   ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val">${v}</div></div>`).join('');
 
@@ -1050,10 +1094,10 @@ let odState={}, odLayer={}, odLabel={}, odAgg={}, odEditKey=null, odEditAgg=null
 function initMap(){
   if(map || !window.L) return;
   const canRotate = typeof L.Map!=='undefined' && typeof L.Map.prototype.setBearing==='function';
-  const opts={scrollWheelZoom:true};
+  const opts={scrollWheelZoom:true, doubleClickZoom:false};
   if(canRotate){ opts.rotate=true; opts.rotateControl=false; opts.touchRotate=false; opts.shiftKeyRotate=false; opts.bearing=0; }
   map=L.map('map',opts).setView([35.70,139.65],11);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(map);
   layerGroup=L.layerGroup().addTo(map);
   map.getContainer().style.setProperty('--od-sc', popupScale().toFixed(3));
   map.on('zoomend', ()=>{ applyMapScale(); });   // 縮小に合わせて情報ラベル・編集ポップアップも縮める
@@ -1097,7 +1141,9 @@ function refreshCatFilter(){
   sel.innerHTML='<option value="">全て</option>'+CATS.map(c=>`<option${c===cur?' selected':''}>${esc(c)}</option>`).join('');
   if(cur && !CATS.includes(cur)){ mapCatFilter=''; sel.value=''; }
 }
+const bgRenderMap=()=>{ if(!routePlay) renderMap(); };      // 裏の処理からの描き直し。再生中はじゃましない
 function renderMap(){
+  updateCond();
   initMap(); if(!map) return; layerGroup.clearLayers();
   document.getElementById('mapDayKpi').style.display='none';
   closeAllOD();  // モード/条件変更でOD選択リセット
@@ -1119,7 +1165,7 @@ function renderMap(){
       mk.on('click',()=>cycleOD(a));   // 1回目=降車地+金額 / 2回目=メモ・カテゴリ編集 / 3回目=最初に戻る
       mk.addTo(layerGroup);
     });
-    legend.innerHTML='<b>乗降地と単価</b>'+FARE_LEGEND;
+    legend.innerHTML='<b>乗車地と単価</b>'+FARE_LEGEND;
   }
   else if(mapMode==='heat'){
     const pts=rides.map(r=>[r.fromLat,r.fromLng,1]);
@@ -1169,7 +1215,8 @@ function renderDayMode(){
   // 日付が未選択のときは何も描かず、案内だけ出す（選んで初めて表示）
   if(!date){
     kpi.style.display='none';
-    legend.innerHTML='<b>営業ルート</b><br><span class="muted small">上の「乗務日」カレンダーで日を選ぶと、その日の営業ルート（乗せた順番）を表示します。</span>';
+    legend.innerHTML='<b>営業ルート</b> <button class="icon-btn" id="pickDay">📅 乗務日を選ぶ</button><br><span class="muted small">「条件」の「乗務日」で日を選ぶと、その日の営業ルート（乗せた順番）を表示します。</span>';
+    document.getElementById('pickDay').onclick=e=>{ e.stopPropagation(); condOpen(true); openCal(); document.getElementById('condBtn').scrollIntoView({block:'center'}); };
     const ml=document.getElementById('mapMemoList'); if(ml) ml.innerHTML='';
     return;
   }
@@ -1177,24 +1224,25 @@ function renderDayMode(){
   const day=DB.find(x=>x.date===date), rides=dayRides(date);
   const track=dayTrack(date);
   const hasTrack = track && track.points && track.points.length>=2;
-  let routeDrawn=false;
+  let routeDrawn=false, M=null; if(focusRide&&(focusRide.date!==date||!rides[focusRide.i])) focusRide=null; const fo=focusRide?focusRide.i:null;
   if(hasTrack){
-    const ref=track.startT;
+    const ref=track.startT; M=dayModel(date,track); if(!hwData) hwLoad().then(d=>{ if(d && curTab==='map' && mapMode==='day') bgRenderMap(); });
     const winS = (day&&day.shukko)? hmToEpochForShift(day.shukko, ref) : track.startT;   // 出庫
     const winE = (day&&day.kiko)  ? hmToEpochForShift(day.kiko, ref)   : track.endT;     // 帰庫
-    routeDrawn = drawStateRoute(track, buildStateIntervals(day, ref), winS, winE) > 0;   // 出庫〜帰庫のルートを状態で色分け
+    routeDrawn = drawStateRoute(track, M, winS, winE, fo) > 0;   // 状態で色分け
   }
   rides.forEach((r,i)=>{
-    if(r.fromLat==null) return;
+    if(r.fromLat==null || (fo!=null&&i!==fo)) return;
     const col = r.outlier? cv('--s4') : cv('--s1');
     L.marker([r.fromLat,r.fromLng],{zIndexOffset:100, icon:L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11],
       html:`<div class="ride-pin"><span class="ride-num" style="background:${col}">${i+1}</span><span class="ride-time">${r.on||''}</span></div>`})})
-      .bindPopup(`<b>${i+1}. ${r.on}〜${r.off} ${r.type||''}${r.outlier?' ⚠':''}</b><br>${esc(r.from)}<br>→ ${esc(r.to)}<br>${fmtYen(r.fare)}${r.cat?'<br>🏷 '+esc(r.cat):''}${r.memo?'<br><i>'+esc(r.memo)+'</i>':''}`)
+      .on('popupopen',e=>{ const b=e.popup.getElement().querySelector('.foB'); if(b) b.onclick=()=>focusOn(date,i); })
+      .bindPopup(`<b>${i+1}. ${r.on}〜${offTxt(M,i,r)} ${r.type||''}${r.outlier?' ⚠':''}</b><br>${esc(r.from)}<br>→ ${esc(r.to)}<br>${fmtYen(r.fare)}${r.cat?'<br>🏷 '+esc(r.cat):''}${r.memo?'<br><i>'+esc(r.memo)+'</i>':''}<br><button class="icon-btn foB" style="margin-top:6px">${fo==null?'この営業だけ見る':'1日全部を見る'}</button>`)
       .addTo(layerGroup);
     if(r.toLat!=null){
       if(!routeDrawn) L.polyline([[r.fromLat,r.fromLng],[r.toLat,r.toLng]],{color:cv('--s2'),weight:2,opacity:.55}).addTo(layerGroup);  // 録跡が描けない/無い日は従来の直線
       L.circleMarker([r.toLat,r.toLng],{radius:5,color:cv('--s2'),fillColor:cv('--s2'),fillOpacity:.8,weight:1})
-        .bindPopup(`${i+1}. 降車 ${r.off||''}<br>${esc(r.to)}<br>${fmtYen(r.fare)}`).addTo(layerGroup);
+        .bindPopup(`${i+1}. 降車 ${offTxt(M,i,r)}<br>${esc(r.to)}<br>${fmtYen(r.fare)}`).addTo(layerGroup);
     }
   });
   // その日のKPI（イベントとは関連付けない）
@@ -1210,20 +1258,140 @@ function renderDayMode(){
       ['客単価', fmtYen(m.tanka)]
     ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val" style="font-size:18px">${v}</div></div>`).join('');
   }
-  if(routeDrawn){
-    legend.innerHTML='<b>営業ルート</b>'+multiNote+'<br><span class="muted small">GPS録跡を状態で色分け（番号＝乗せた順 / 橙点＝降車）。</span>'+routeLegendHTML();
+  if(fo!=null){ legend.innerHTML=focusHTML(date,M,fo,rides[fo],routeDrawn); const b=document.getElementById('foAll'); b.onclick=()=>focusOn(date,null);
+    [['foPrev',-1],['foNext',1]].forEach(([k,d])=>{ const e=document.getElementById(k); e.disabled=!rides[fo+d]; e.onclick=()=>focusOn(date,fo+d); }); }
+  else if(routeDrawn){
+    legend.innerHTML='<b>営業ルート</b>'+multiNote+routeLegendHTML(M);
   } else {
     legend.innerHTML='<b>営業ルート</b>'+multiNote+'<br><span class="muted small">乗車地→降車地を直線でつないで表示（青＝乗車 / 橙＝降車、⚠は外れ値）。乗務記録(GPS)があれば走行ルートを色分け表示。</span>';
   }
-  renderDayTimeline(date, rides);
+  renderDayTimeline(date, rides, M);
 }
+/* ---------- 高速道路（OpenStreetMapの首都圏の高速の線と、入口・出口の名前。最初の1回だけ取得して端末に保存） ----------
+   送るのは「首都圏のデータがほしい」という問い合わせだけ。走った場所は送らない */
+const HW_BOX='(35.2,138.9,36.1,140.4)';
+let hwData=null, hwP=null, hwFail=0; const hwCache=new Map();
+function hwDb(mode, fn){ return new Promise((res,rej)=>{ const r=indexedDB.open('taxi_hw',1); r.onupgradeneeded=()=>r.result.createObjectStore('d'); r.onerror=()=>rej(r.error);
+  r.onsuccess=()=>{ const db=r.result; try{ const tx=db.transaction('d',mode), q=fn(tx.objectStore('d')); tx.oncomplete=()=>{ db.close(); res(q.result); }; tx.onerror=tx.onabort=()=>{ db.close(); rej(tx.error); }; }catch(e){ db.close(); rej(e); } }; }); }
+const hwName=n=>String(n||'').normalize('NFKC').replace(/\s*[(（].*$/,'').replace(/(料金所|本線|TB)$/,'').trim();
+async function hwFetch(){
+  const q='[out:json][timeout:60];(way[highway=motorway]'+HW_BOX+';node[highway=motorway_junction][name]'+HW_BOX+';node[barrier=toll_booth][name]'+HW_BOX+';);out geom qt;'; let err;
+  for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+    try{ const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)}); if(!r.ok) throw new Error('HTTP '+r.status);
+      const el=(await r.json()).elements||[], names=[], ix=new Map(), ways=[], nodes=[];
+      el.forEach(o=>{ const t=o.tags||{};
+        if(o.type==='way'&&o.geometry){ const n=hwName(t.name)||'高速道路'; if(!ix.has(n)){ ix.set(n,names.length); names.push(n); } const g=[ix.get(n)]; o.geometry.forEach(p=>g.push(Math.round(p.lat*1e5),Math.round(p.lon*1e5))); ways.push(g); }
+        else if(o.type==='node'){ const n=hwName(t.name); if(n && !/^(入口|出口|出入口|改札口|南口|北口|拝観料)$/.test(n) && !/タイムズ|駐車/.test(n)) nodes.push([n,o.lat,o.lon,t.barrier?1:0]); } });
+      if(ways.length<100) throw new Error('データが少なすぎる'); return {at:Date.now(),names,ways,nodes};
+    }catch(e){ err=e; } }
+  throw err; }
+function hwLoad(){
+  if(hwData) return Promise.resolve(hwData); if(hwP) return hwP; if(Date.now()-hwFail<60000) return Promise.resolve(null);
+  hwP=(async()=>{ let v=null; try{ v=await hwDb('readonly',s=>s.get('kanto')); }catch(e){}
+    if(!v || Date.now()-v.at>180*86400000){ try{ v=await hwFetch(); hwDb('readwrite',s=>s.put(v,'kanto')).catch(()=>{}); }catch(e){ if(!v) throw e; } }
+    const C=200, grid=new Map();                                  // 200m格子で近い線を引けるようにする
+    v.ways.forEach(w=>{ for(let i=3;i<w.length;i+=2){ const s=[w[i-1]/1e5*HKX,w[i-2]/1e5*HKY,w[i+1]/1e5*HKX,w[i]/1e5*HKY,w[0]];
+      for(let x=Math.floor(Math.min(s[0],s[2])/C);x<=Math.floor(Math.max(s[0],s[2])/C);x++) for(let y=Math.floor(Math.min(s[1],s[3])/C);y<=Math.floor(Math.max(s[1],s[3])/C);y++){ const k=x+','+y; if(!grid.has(k)) grid.set(k,[]); grid.get(k).push(s); } } });
+    return hwData={names:v.names,nodes:v.nodes,grid}; })().catch(e=>{ hwFail=Date.now(); console.warn('高速データ',e); return null; }).finally(()=>{ hwP=null; });
+  return hwP; }
+const HKX=111320*Math.cos(35.65*Math.PI/180), HKY=110950;
+function hwNear(p, h){                                             // 45m以内で、進む向きも合う高速の線
+  const x=p.lng*HKX, y=p.lat*HKY, X=Math.floor(x/200), Y=Math.floor(y/200); let b=null;
+  for(let i=-1;i<2;i++) for(let j=-1;j<2;j++) (hwData.grid.get((X+i)+','+(Y+j))||[]).forEach(s=>{ const dx=s[2]-s[0], dy=s[3]-s[1], l=dx*dx+dy*dy||1, t=Math.max(0,Math.min(1,((x-s[0])*dx+(y-s[1])*dy)/l)), d=Math.hypot(x-s[0]-t*dx,y-s[1]-t*dy);
+    if(d>45||(b&&d>=b.d)||Math.cos(Math.atan2(dy,dx)-h)<.8) return; b={d,n:s[4]}; });
+  return b; }
+/* 高速に乗っていた区間をGPSから推定する。高架の下の一般道は、速さと信号で止まる回数で見分ける */
+function hwFind(P){
+  if(!hwData||P.length<10) return []; const key=P.length+'|'+P[0].t+'|'+P[P.length-1].t; if(hwCache.has(key)) return hwCache.get(key);
+  const M=P.map((p,i)=>{ const a=P[Math.max(0,i-1)], b=P[Math.min(P.length-1,i+1)]; return hwNear(p,Math.atan2((b.lat-a.lat)*HKY,(b.lng-a.lng)*HKX)); }), runs=[]; let c=null;
+  P.forEach((p,i)=>{ if(c && (p.b || distM(P[c.b],p)>400)){ runs.push(c); c=null; } if(M[i]){ if(!c) c={a:i,b:i}; c.b=i; } }); if(c) runs.push(c);
+  const out=[], stat=(a,b)=>{ let m=0, st=0; for(let i=a+1;i<=b;i++){ const d=distM(P[i-1],P[i]); m+=d; if(P[i].t-P[i-1].t>=20000 && d<60) st++; } return {m,st,v:m/Math.max(1,(P[b].t-P[a].t)/1000)*3.6}; };
+  runs.forEach(r=>{ let {a,b}=r;                                   // 端の、まだ一般道をゆっくり走っている部分を落とす
+    const slow=(i,j)=>{ const s=stat(i,j); return s.v<32||s.st>0; }, step=(i,dir)=>{ let j=i, m=0; while(j+dir>=a&&j+dir<=b&&m<250){ m+=distM(P[j],P[j+dir]); j+=dir; } return j; };
+    for(let g=0;g<40&&a<b;g++){ const j=step(a,1); if(j>=b||!slow(a,j)) break; a=j; } for(let g=0;g<40&&a<b;g++){ const j=step(b,-1); if(j<=a||!slow(j,b)) break; b=j; }
+    const s=stat(a,b), km=s.m/1000; if(km<1.9 || s.v<38 || s.st/km>.45) return;
+    const near=(i,ent)=>{ let best=null; for(let k=Math.max(0,i-12);k<=Math.min(P.length-1,i+12);k++) hwData.nodes.forEach(n=>{ if(/JCT|ジャンクション|PA|SA|パーキング/.test(n[0])) return; const dy=(n[1]-P[k].lat)*HKY; if(dy>900||dy<-900) return; const d=Math.hypot(dy,(n[2]-P[k].lng)*HKX); if(d>900) return;
+        const q=d+Math.abs(k-i)*8+(ent? (/出口$/.test(n[0])?250:n[3]?-80:0) : (/入口$/.test(n[0])&&!/出入口$/.test(n[0])?250:0)); if(!best||q<best.q) best={q,n:n[0]}; }); return best? best.n.replace(/(出入口|入口|出口)$/,'') : ''; };
+    const roads=[]; for(let i=a;i<=b;i++) if(M[i]){ const n=hwData.names[M[i].n]; const l=roads[roads.length-1]; if(l&&l[0]===n) l[1]++; else roads.push([n,1]); }
+    out.push({s:P[a].t,e:P[b].t,km,in:near(a,true),out:near(b,false),roads:[...new Set(roads.filter(x=>x[1]>=8).map(x=>x[0]))]}); });
+  hwCache.set(key,out); return out; }
+
+/* ---------- 1日の流れ（乗車・降車・休憩・回送・帰庫・高速）をGPSの時刻に並べる ---------- */
+const REST_COL='#8d6e63', KIKO_COL='#8e44ad', HW_COL='#00a651';
+const hhmmOK=t=>/^\d{1,2}:\d{2}$/.test(String(t||''));
+function idxAt(P,t){ let lo=0, hi=P.length; while(lo<hi){ const c=(lo+hi)>>1; if(P[c].t<=t) lo=c+1; else hi=c; } return Math.max(0,lo-1); }
+/* 降車時刻が日報に無い（住所が入っている）ときは、GPSが降車地に着いた時刻から推定 */
+function estOff(P, r, s, lim){ if(r.toLat==null||s==null) return null; const to={lat:r.toLat,lng:r.toLng}; let m=1e9; const D=[];
+  for(let i=idxAt(P,s)+1;i<P.length&&P[i].t<=lim;i++){ if(P[i].t<s+60000) continue; const d=distM(P[i],to); D.push([d,P[i].t]); if(d<m) m=d; }
+  if(m>700) return null; const k=D.findIndex(x=>x[0]<=Math.max(120,m+60)); let b=k; for(let i=k;i<D.length&&D[i][1]-D[k][1]<=180000;i++) if(D[i][0]<D[b][0]) b=i; return D[b][1]; }
+const toEp=(day,hm)=>hhmmOK(hm)? rideEpoch(Object.assign({},day,{shukko:hhmmOK(day.shukko)?day.shukko:''}),hm) : null;
+function dayModel(date, track){
+  const day=DB.find(x=>x.date===date)||{date,rides:[]}, P=track&&track.points||[], rides=dayRides(date), T0=P.length?P[0].t:null, T1=P.length?P[P.length-1].t:null;
+  const R=rides.map((r,i)=>({r,i,s:toEp(day,r.on),e:toEp(day,r.off),est:false}));
+  R.forEach((x,i)=>{ const nx=R.slice(i+1).find(y=>y.s!=null), lim=nx?nx.s:(x.s||0)+3*3600000; if(x.e!=null&&x.s!=null&&x.e<x.s) x.e+=86400000; if(x.e==null&&P.length&&x.s!=null&&x.s>=T0-600000&&x.s<=T1){ x.e=estOff(P,x.r,x.s,lim); x.est=x.e!=null; } });
+  const run=day.run||{}, iv=k=>(run[k]||[]).map(a=>({k,s:toEp(day,a[0]),e:toEp(day,a[1])})).filter(x=>x.s!=null&&x.e!=null).map(x=>x.e<x.s?Object.assign(x,{e:x.e+86400000}):x);
+  let rest=iv('kyukei'), kaiso=iv('kaiso');
+  if(!day.marks){                                                  // 手で直していない日は、アプリの「休憩」「回送」ボタンと、記録を止めていた間から
+    (track&&track.st||[]).forEach(x=>{ if(x.s&&x.e&&x.e-x.s>=60000) (x.k==='rest'?rest:kaiso).push({k:x.k==='rest'?'kyukei':'kaiso',s:x.s,e:x.e}); });
+    P.forEach((p,i)=>{ if(!p.b||!i) return; const s=P[i-1].t, e=p.t; if(e-s<600000) return; const hit=x=>x.s!=null&&x.s<e&&(x.e||x.s)>s; if(!rest.concat(kaiso).some(hit) && !R.some(x=>x.s!=null&&x.s>s&&x.s<e)) rest.push({k:'kyukei',s,e,auto:true}); }); }
+  let kiko=null; const last=R.filter(x=>x.s!=null).slice(-1)[0];
+  if(P.length&&last&&last.e!=null&&R.every(x=>x.s!=null)){ const ke=toEp(day,day.kiko), end=ke!=null&&ke>last.e?Math.min(ke,T1):T1, set=toEp(day,day.kikoS), lk=kaiso.filter(x=>x.s>=last.e-120000).sort((a,b)=>b.e-a.e)[0];
+    const s=set!=null?set : lk&&lk.e>=end-900000? lk.s : last.e, i0=idxAt(P,s), i1=idxAt(P,end); if(end-s>=180000 && s>=T0 && trackKm(P.slice(i0,i1+1))>=.5){ kiko={k:'kiko',s,e:end}; kaiso=kaiso.filter(x=>!(x.s>=s-60000)); } }
+  const hw=!P.length?[] : Array.isArray(day.hw)? day.hw.map(h=>({s:toEp(day,h.s),e:toEp(day,h.e),in:h.in||'',out:h.out||'',roads:[],man:true})).filter(h=>h.s!=null&&h.e!=null).map(h=>{ if(h.e<h.s) h.e+=86400000; h.km=trackKm(P.slice(idxAt(P,h.s),idxAt(P,h.e)+1)); return h; }) : hwFind(P);
+  rest.sort((a,b)=>a.s-b.s); kaiso.sort((a,b)=>a.s-b.s);
+  const jit=R.filter(x=>x.s!=null&&x.e!=null).map(x=>({k:'jitsu',s:x.s,e:x.e})), order=[jit,rest,kaiso,kiko?[kiko]:[],iv('jitsu'),iv('gei'),iv('kuusha')];
+  const state=t=>{ for(const l of order) for(const x of l) if(t>=x.s&&t<=x.e) return x.k; return 'unknown'; };
+  return {date,day,P,R,rest,kaiso,kiko,hw,state,T0,T1}; }
+const stCol=k=>k==='kyukei'?REST_COL : k==='kiko'?KIKO_COL : cv(STATE_COL[k]||'--s5');
+const durTxt=ms=>{ const m=Math.max(1,Math.round(ms/60000)); return m<60? m+'分' : Math.floor(m/60)+'時間'+(m%60?m%60+'分':''); };
+/* 再生中に出すできごと。hold＝2秒止まる */
+function modelEvents(M, a, b, only){ const E=[], ad=x=>esc(shortAddr(x)), add=(t,k,txt,hold,lab)=>{ if(t!=null&&t>=a-1000&&t<=b+1000) E.push({t:Math.min(b,Math.max(a,t)),k,txt,hold,lab}); };
+  M.R.forEach(x=>{ if(only!=null&&x.i!==only) return; add(x.s,'on',`<b>乗車 ${x.i+1}</b> ${tHM(x.s)} ${ad(x.r.from)}`,true); add(x.e,'off',`<b>降車 ${x.i+1}</b> ${x.est?'約':''}${tHM(x.e)} ${ad(x.r.to)}`,true); });
+  if(only==null){ M.rest.forEach(x=>add(x.s,'rest',`<b>${durTxt(x.e-x.s)}休憩</b> ${tHM(x.s)}〜${tHM(x.e)}`,true,durTxt(x.e-x.s)+'休憩'));
+    M.kaiso.forEach(x=>add(x.s,'kaiso',`<b>${tHM(x.s)} 回送</b> 〜${tHM(x.e)}（${durTxt(x.e-x.s)}）`,true,tHM(x.s)+' 回送'));
+    if(M.kiko) add(M.kiko.s,'kiko',`<b>帰庫ルート</b> ${tHM(M.kiko.s)}〜${tHM(M.kiko.e)}`,false,'帰庫ルート'); }
+  M.hw.forEach(h=>{ add(h.s,'hw',`<b>${h.in?esc(h.in)+'で':''}高速に乗る</b> ${tHM(h.s)}`,false,(h.in?h.in+'で':'')+'高速に乗る'); add(h.e,'hw',`<b>${h.out?esc(h.out)+'で':''}高速を降りる</b> ${tHM(h.e)}`,false,(h.out?h.out+'で':'')+'高速を降りる'); });
+  return E.sort((x,y)=>x.t-y.t); }
+const hwTxt=h=>`${esc(h.in||'？')} で乗る（${tHM(h.s)}）→ ${esc(h.out||'？')} で降りる（${tHM(h.e)}）${h.km?' '+h.km.toFixed(1)+'km':''}${h.roads&&h.roads.length?'<br><span class="muted">'+h.roads.map(esc).join(' → ')+'</span>':''}`;
+let focusRide=null;                                                // {date,i}：1営業だけ見ているとき
+function focusOn(date, i){ focusRide=(focusRide&&focusRide.date===date&&focusRide.i===i)||i==null? null : {date,i}; routeKeep=null; renderMap();
+  const f=focusRide, M=dayModel(date,dayTrack(date)), x=f&&M.R[i]; if(!map) return; let pts=[];
+  if(x){ if(x.s!=null&&x.e!=null&&M.P.length) pts=M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1).map(p=>[p.lat,p.lng]); if(x.r.fromLat!=null) pts.push([x.r.fromLat,x.r.fromLng]); if(x.r.toLat!=null) pts.push([x.r.toLat,x.r.toLng]); } else pts=M.P.map(p=>[p.lat,p.lng]);
+  if(pts.length) map.fitBounds(pts,{padding:[50,50],maxZoom:17}); if(f) document.getElementById('map').scrollIntoView({block:'center'}); }
+/* 休憩・回送・帰庫・高速の設定 */
+function openMarks(date){
+  const M=dayModel(date,dayTrack(date)), day=DB.find(x=>x.date===date); if(!day){ alert('この日の営業データがまだ無い。日報を取り込むと設定できる'); return; }
+  const h=t=>t==null?'':tHM(t), rows={kyukei:M.rest.map(x=>[h(x.s),h(x.e)]), kaiso:M.kaiso.map(x=>[h(x.s),h(x.e)]), hw:M.hw.map(x=>[h(x.s),h(x.e),x.in,x.out])}, hw0=JSON.stringify(rows.hw), k0=hhmmOK(day.kikoS)?tHM(toEp(day,day.kikoS)):'', kE0=hhmmOK(day.kiko)?tHM(toEp(day,day.kiko)):'';
+  const e=openSheet(`<h2>${date.slice(5).replace('-','/')} の休憩・回送・高速</h2><h3>休憩</h3><div id="mk_kyukei"></div><h3>回送</h3><div id="mk_kaiso"></div>
+    <h3>帰庫</h3><div class="tr"><span>帰り始め</span><input type="time" id="mkS" value="${k0}"></div><div class="tr"><span>帰庫</span><input type="time" id="mkE" value="${kE0}"></div><p class="small muted">帰り始めが空なら、最後の降車のあとからを帰庫ルートにします。</p>
+    <h3>高速</h3><div id="mk_hw"></div><p class="small muted">高速はGPSから推定しています。違うところは直せます。</p><div class="msg" id="mkMsg" role="status"></div>
+    <button class="wide main" id="mkSave">保存</button><button class="wide" id="mkX">閉じる</button>`), q=i=>e.querySelector('#'+i);
+  const read=k=>{ rows[k]=[...e.querySelectorAll('#mk_'+k+' .mkr')].map(r=>[...r.querySelectorAll('input')].map(x=>x.value.trim())); };
+  const draw=k=>{ q('mk_'+k).innerHTML=rows[k].map((r,i)=>`<div class="mkr tr"><input type="time" aria-label="始まり" value="${esc(r[0])}">〜<input type="time" aria-label="終わり" value="${esc(r[1])}">${k==='hw'?`<button class="icon-btn mkd" data-i="${i}">削除</button><label class="small">入口 <input type="text" value="${esc(r[2])}" style="width:110px"></label><label class="small">出口 <input type="text" value="${esc(r[3])}" style="width:110px"></label>`:`<button class="icon-btn mkd" data-i="${i}">削除</button>`}</div>`).join('')+`<button class="icon-btn mka">＋ 追加</button>`;
+    q('mk_'+k).querySelectorAll('.mkd').forEach(b=>b.onclick=()=>{ read(k); rows[k].splice(+b.dataset.i,1); draw(k); }); q('mk_'+k).querySelector('.mka').onclick=()=>{ read(k); rows[k].push(['','','','']); draw(k); }; };
+  ['kyukei','kaiso','hw'].forEach(draw); q('mkX').onclick=closeSheet;
+  q('mkSave').onclick=()=>{ ['kyukei','kaiso','hw'].forEach(read); const all=['kyukei','kaiso','hw'].map(k=>rows[k]=rows[k].filter(r=>r.some(x=>x)));
+    if(all.some(l=>l.some(r=>!r[0]||!r[1]))){ q('mkMsg').textContent='始まりと終わりの両方を入れてください'; return; }
+    const run=Object.assign({},day.run,{kyukei:rows.kyukei.map(r=>[r[0],r[1]]),kaiso:rows.kaiso.map(r=>[r[0],r[1]])}); if(M.kiko&&!q('mkS').value&&(day.run&&day.run.kaiso||[]).length>rows.kaiso.length&&!day.marks) run.kaiso=run.kaiso.concat((day.run.kaiso||[]).filter(a=>toEp(day,a[0])>=M.kiko.s-60000));
+    if(runOverlaps({kyukei:run.kyukei,kaiso:run.kaiso})){ q('mkMsg').textContent='時間が重なっています'; return; }
+    day.run=run; day.marks=1; if(q('mkS').value) day.kikoS=q('mkS').value; else delete day.kikoS; if(q('mkE').value!==kE0) day.kiko=q('mkE').value;
+    if(JSON.stringify(rows.hw.map(r=>r.slice(0,4)))!==hw0) day.hw=rows.hw.map(r=>({s:r[0],e:r[1],in:r[2],out:r[3]}));
+    save(); closeSheet(); renderCurrent(); }; }
 /* 状態の色・名前 */
 const STATE_COL={jitsu:'--s1', kuusha:'--muted', gei:'--s3', kaiso:'--s4', unknown:'--s5'};
 const STATE_JP ={jitsu:'実車', kuusha:'空車', gei:'迎車', kaiso:'回送', unknown:'不明'};
-function routeLegendHTML(){
-  return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px">'+
-    ['jitsu','kuusha','gei','kaiso','unknown'].map(k=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:4px;border-radius:2px;background:${cv(STATE_COL[k])};display:inline-block"></i>${STATE_JP[k]}</span>`).join('')+'</div>';
+function routeLegendHTML(M){
+  const it=[['実車',cv(STATE_COL.jitsu)],['空車',cv(STATE_COL.kuusha)],['迎車',cv(STATE_COL.gei)],['回送',cv(STATE_COL.kaiso)],['休憩',REST_COL],['帰庫ルート',KIKO_COL],['お客さんなし（内訳は未入力）',cv(STATE_COL.unknown)]];
+  return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px">'+it.map(([n,c])=>`<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:4px;border-radius:2px;background:${c};display:inline-block"></i>${n}</span>`).join('')+
+    `<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="width:16px;height:8px;border:3px solid ${HW_COL};border-left:none;border-right:none;display:inline-block"></i>高速</span></div>`+
+    (M&&M.hw.length?`<div class="small" style="margin-top:6px"><b>高速</b>${M.hw.map(h=>'<div>'+hwTxt(h)+'</div>').join('')}</div>`:'')+
+    (M&&!hwData?'<div class="small muted">高速のデータを読み込み中、または取得できていません。</div>':'')+(M&&M.R.some(x=>x.est)?'<div class="small muted">降車時刻が日報に無いものは、GPSから推定しています（約）。</div>':'');
 }
+function offTxt(M,i,r){ const x=M&&M.R[i]; return hhmmOK(r.off)? r.off : x&&x.e!=null? '約'+tHM(x.e) : '？'; }
+function focusHTML(date,M,i,r,drawn){ const x=M&&M.R[i], P=x&&x.s!=null&&x.e!=null? M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1) : [], hw=x&&x.e!=null? M.hw.filter(h=>h.s<x.e&&h.e>x.s) : [];
+  return `<div class="row" style="align-items:center; gap:6px"><button class="icon-btn" id="foPrev" aria-label="前の営業">‹</button><b>${i+1}番目の営業</b><button class="icon-btn" id="foNext" aria-label="次の営業">›</button><button class="icon-btn" id="foAll">1日全部を見る</button></div>
+    <div style="margin-top:6px"><b>乗車</b> ${esc(r.on)} ${esc(shortAddr(r.from))}<br><b>降車</b> ${offTxt(M,i,r)} ${esc(shortAddr(r.to))}<br>${fmtYen(r.fare)}${drawn&&P.length>1?`・${trackKm(P).toFixed(1)}km・${durTxt(x.e-x.s)}`:''}</div>
+    ${hw.length?'<div style="margin-top:4px"><b>高速</b> '+hw.map(hwTxt).join('<br>')+'</div>':drawn&&hwData?'<div class="muted small">高速の利用は見つかりませんでした。</div>':''}${drawn?'':'<div class="muted small">この営業のGPS記録がないので、直線で表示しています。</div>'}`; }
 /* HH:MM を、その乗務（基準時刻refMs）に合うエポック時刻へ。日跨ぎは翌日扱い */
 function hmToEpochForShift(hm, refMs){ if(!hm) return null; const ref=new Date(refMs); const p=String(hm).split(':');
   let d=new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), +p[0], +p[1], 0).getTime();
@@ -1268,7 +1436,7 @@ function renderNoPick(){
    矢印＝向き、時刻ラベル、下のスライダーで「その時刻にどこを走っていたか」を追える */
 let routeData=null, routeLayer=null, routeFx=null, routeTrail=null, routeBound=false, routePlay=null, routeKeep=null, viewKey=null;
 function clearRoute(){ if(routeData) routeKeep={sig:routeData.sig,T:routeData.T,play:!!routePlay}; routeData=null; if(routePlay){ clearInterval(routePlay); routePlay=null; }
-  [routeLayer,routeFx,routeTrail].forEach(l=>{ if(l) l.clearLayers(); }); const b=document.getElementById('routeBar'); if(b) b.remove(); }
+  [routeLayer,routeFx,routeTrail].forEach(l=>{ if(l) l.clearLayers(); }); const b=document.getElementById('routeBar'); if(b) b.remove(); routeNow(); }
 function routePasses(pts){                             // 同じ場所を同じ向きに通った何回目か（0,1,2…）
   const C=30, kx=111320*Math.cos(pts[0].lat*Math.PI/180), ky=110540, grid=new Map(), raw=[];
   pts.forEach((p,i)=>{ const a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)];
@@ -1296,10 +1464,13 @@ function drawRoute(){
   d.pts.forEach((p,i)=>{ if(!cur||p.b||cur.c!==d.col[i]){ const n={c:d.col[i],v:(cur&&!p.b)?[cur.v[cur.v.length-1]]:[]}; runs.push(n); cur=n; }
     const l=cur.v[cur.v.length-1], q=d.px[i], end=i===d.pts.length-1||d.pts[i+1].b||d.col[i+1]!==d.col[i];
     if(!l||end||Math.hypot(q.x-l.x,q.y-l.y)>=3) cur.v.push(q); });
-  const f=d.T==null?1:.3, ll=r=>r.v.map(q=>map.unproject(q,z));
+  const f=d.T==null?1:.28, ll=r=>r.v.map(q=>map.unproject(q,z)); d.done=null;
   const R=runs.filter(r=>r.v.length>1).map(r=>[r,ll(r)]);
   R.forEach(([r,g])=>L.polyline(g,{color:'#fff',weight:w+3,opacity:.9*f,interactive:false}).addTo(routeLayer));
   R.forEach(([r,g])=>L.polyline(g,{color:r.c,weight:w,opacity:f,interactive:false}).addTo(routeLayer));
+  (d.opt.hw||[]).forEach(h=>{ const a=idxAt(d.pts,h.s), b=idxAt(d.pts,h.e); if(h.e<d.pts[0].t||h.s>d.pts[d.pts.length-1].t||b-a<2) return;   // 高速は緑の縁取り
+    const g=[]; let l=null; for(let i=a;i<=b;i++){ const q=d.px[i]; if(!l||i===b||Math.hypot(q.x-l.x,q.y-l.y)>=3){ g.push(map.unproject(q,z)); l=q; } }
+    const e=L.polyline(g,{color:HW_COL,weight:w+8,opacity:.9*f,interactive:false}).addTo(routeLayer); e.bringToBack(); });
   drawRouteFx(); drawTrail();
 }
 function drawRouteFx(){                                // 見えている範囲だけ、矢印と時刻を置く
@@ -1309,39 +1480,55 @@ function drawRouteFx(){                                // 見えている範囲�
   const label=(i,txt,cls)=>{ const q=d.px[i]; if(!B.contains(un(q.x,q.y))) return; const W=txt.length*7+14;
     if(cls[0]!=='s'&&cls!=='g'&&used.some(u=>Math.abs(u.x-q.x)<(u.w+W)/2+8 && Math.abs(u.y-q.y)<24)) return; used.push({x:q.x,y:q.y,w:W});
     L.marker(un(q.x,q.y),{interactive:false,zIndexOffset:cls[0]==='s'||cls==='g'?900:500,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="rt-lab ${cls}">${txt}</div>`})}).addTo(routeFx); };
+  if(d.T==null) (d.opt.ev||[]).forEach(e=>{ if(e.lab) label(idxAt(d.pts,e.t),e.lab,e.k==='hw'?'hw':e.k==='kiko'?'kk':'p'); });
   const N=d.pts.length, near=Math.hypot(d.px[0].x-d.px[N-1].x,d.px[0].y-d.px[N-1].y)<60; label(0,'開始 '+tHM(d.pts[0].t),near?'s up':'s'); label(N-1,'終了 '+tHM(d.pts[N-1].t),'g');
   if(d.T!=null) return;
   for(let i=1;i<N;i++){ const a=d.px[i-1], b=d.px[i]; if(d.pts[i].b) continue;
-    const gap=d.pts[i].t-d.pts[i-1].t; if(gap>=180000 && distM(d.pts[i-1],d.pts[i])<150) label(i-1,`${tHM(d.pts[i-1].t)} 停車${Math.round(gap/60000)}分`,'p');
+    const gap=d.pts[i].t-d.pts[i-1].t; if(gap>=180000 && distM(d.pts[i-1],d.pts[i])<150 && !(d.opt.rest||[]).some(x=>x.s<=d.pts[i].t&&x.e>=d.pts[i-1].t)) label(i-1,`${tHM(d.pts[i-1].t)} 停車${Math.round(gap/60000)}分`,'p');
     const dx=b.x-a.x, dy=b.y-a.y, l=Math.hypot(dx,dy); acc+=l; if(acc<70||l<.5||n>250) continue; acc=0;
     if(!B.contains(un(b.x,b.y))) continue; n++; const ux=dx/l, uy=dy/l;
     L.polyline([un(b.x-ux*sz-uy*sz,b.y-uy*sz+ux*sz),un(b.x,b.y),un(b.x-ux*sz+uy*sz,b.y-uy*sz-ux*sz)],{color:'#111',weight:2.2,interactive:false}).addTo(routeFx); }
   const span=d.pts[N-1].t-d.pts[0].t, step=span>6*3600000?1800000:span>3600000?600000:span>1200000?300000:60000; let next=Math.ceil(d.pts[0].t/step)*step;
   for(let i=1;i<N-1;i++) if(d.pts[i].t>=next){ label(i,tHM(d.pts[i].t),''); next=(Math.floor(d.pts[i].t/step)+1)*step; }
 }
-function drawTrail(){                                  // スライダーの時刻の位置と、その直前の走り
-  const d=routeData; routeTrail.clearLayers(); if(!d||d.T==null) return; const z=d.z, span=d.pts[d.pts.length-1].t-d.pts[0].t, win=Math.max(60000,Math.min(900000,span*.15));
-  let k=0; while(k<d.pts.length-1&&d.pts[k+1].t<=d.T) k++; let seg=[]; const segs=[seg];
-  for(let i=k;i>=0&&d.pts[i].t>=d.T-win;i--){ seg.push(map.unproject(d.px[i],z)); if(d.pts[i].b){ seg=[]; segs.push(seg); } }
-  segs.filter(x=>x.length>1).forEach(g=>{ L.polyline(g,{color:'#111',weight:11,opacity:.85,interactive:false}).addTo(routeTrail); L.polyline(g,{color:'#ffb300',weight:7,interactive:false}).addTo(routeTrail); });
-  const q=map.unproject(d.px[k],z); L.circleMarker(q,{radius:9,color:'#111',weight:3,fillColor:'#ffb300',fillOpacity:1,interactive:false}).addTo(routeTrail);
+function drawTrail(){                                  // 再生・スライダー：通った線は濃いまま残し、いまの位置に丸を置く
+  const d=routeData; if(!d||d.T==null){ routeTrail.clearLayers(); if(d) d.done=null; return; } const z=d.z, k=idxAt(d.pts,d.T), un=q=>map.unproject(q,z);
+  if(!d.done){ routeTrail.clearLayers(); const w=z>=15?6:z>=12?5:4, rs=[]; let c=null;
+    d.pts.forEach((p,i)=>{ const q=d.px[i], hw=(d.opt.hw||[]).some(h=>p.t>=h.s&&p.t<=h.e), key=d.col[i]+hw; if(!c||p.b||c.key!==key){ const n={key,hw,col:d.col[i],g:[],ix:[],n:0}; if(c&&!p.b){ n.g.push(c.g[c.g.length-1]); n.ix.push(i-1); } rs.push(n); c=n; }
+      const l=c.l; if(!l||Math.hypot(q.x-l.x,q.y-l.y)>=3||i===d.pts.length-1||d.pts[i+1].b||d.col[i+1]!==d.col[i]){ c.g.push(un(q)); c.ix.push(i); c.l=q; } });
+    rs.forEach(r=>{ const o=(col,wt)=>L.polyline([],{color:col,weight:wt,interactive:false}).addTo(routeTrail); r.a=o(r.hw?HW_COL:'#fff',r.hw?w+8:w+4); r.b=o(r.col,w+1); });
+    d.done={rs, dot:L.circleMarker(un(d.px[k]),{radius:9,color:'#111',weight:3,fillColor:'#ffb300',fillOpacity:1,interactive:false}).addTo(routeTrail)}; }
+  d.done.rs.forEach(r=>{ let n=r.ix.length; if(r.ix[n-1]>k){ n=0; while(n<r.ix.length&&r.ix[n]<=k) n++; } const cur=n>0&&n<r.ix.length; if(n===r.n&&!cur) return; r.n=n; const g=r.g.slice(0,n); if(cur) g.push(un(d.px[k])); r.a.setLatLngs(g); r.b.setLatLngs(g); });
+  const q=un(d.px[k]); d.done.dot.setLatLng(q);
   if(routePlay && !map.getBounds().pad(-.15).contains(q)) map.panTo(q,{animate:false});
 }
+let playSpeed=+(localStorage.getItem('taxi_play_speed')||1)||1;
+function routeNow(html,k){ let e=document.getElementById('rtNow'); if(!html){ if(e) e.remove(); return; } if(!e){ e=document.createElement('div'); e.id='rtNow'; e.setAttribute('role','status'); map.getContainer().appendChild(e); }
+  const c={on:cv('--s1'),off:cv('--s2'),rest:REST_COL,kaiso:cv('--s4'),kiko:KIKO_COL,hw:HW_COL}[k]||'#888'; e.innerHTML=`<span style="border-left-color:${c}">${html}</span>`; }
 function routeBar(){
-  const d=routeData, a=d.pts[0].t, b=d.pts[d.pts.length-1].t, km=trackKm(d.pts).toFixed(1); let el=document.getElementById('routeBar'); if(el) el.remove();
+  const d=routeData, a=d.pts[0].t, b=d.pts[d.pts.length-1].t, km=trackKm(d.pts).toFixed(1), ev=d.opt.ev||[]; let el=document.getElementById('routeBar'); if(el) el.remove(); routeNow();
   el=document.createElement('div'); el.id='routeBar';
-  el.innerHTML=`<div class="rb"><b id="rbT">${tHM(a)}〜${tHM(b)}</b><span class="muted">${km}km</span><span style="flex:1"></span>${d.opt.edit?'<button class="icon-btn" id="rbEdit">編集</button><button class="icon-btn" id="rbClose" aria-label="閉じる">✕</button>':''}</div>
-    <div class="rb"><button class="icon-btn" id="rbPlay">▶</button><input type="range" id="rbR" min="0" max="1000" value="1000"><button class="icon-btn" id="rbAll">全体</button></div>`;
+  el.innerHTML=`<div class="rb"><b id="rbT">${tHM(a)}〜${tHM(b)}</b><span class="muted">${km}km</span><span style="flex:1"></span>${d.opt.edit?'<button class="icon-btn" id="rbEdit">編集</button><button class="icon-btn" id="rbClose" aria-label="閉じる">✕</button>':''}<label>速さ <select id="rbS" aria-label="再生の速さ">${[.25,.5,1,2,4,8].map(v=>`<option value="${v}" ${v===playSpeed?'selected':''}>${v}倍</option>`).join('')}</select></label></div>
+    <div class="rb"><button class="icon-btn" id="rbPlay" aria-label="再生">▶</button><input type="range" id="rbR" min="0" max="1000" value="1000" aria-label="時刻"><button class="icon-btn" id="rbAll">全体</button></div>`;
   map.getContainer().appendChild(el); L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
   ['touchstart','touchmove','pointerdown','mousedown'].forEach(ev=>el.addEventListener(ev,e=>e.stopPropagation()));
-  const $=i=>document.getElementById(i), R=$('rbR');
-  const set=v=>{ const was=d.T; d.T=v; $('rbT').textContent=v==null?`${tHM(a)}〜${tHM(b)}`:`${tHM(v)} の位置`; if((was==null)!==(v==null)) drawRoute(); else drawTrail(); };
-  const stop=()=>{ if(routePlay) clearInterval(routePlay); routePlay=null; $('rbPlay').textContent='▶'; };
-  if(d.T!=null){ R.value=Math.round((d.T-a)/Math.max(1,b-a)*1000); $('rbT').textContent=`${tHM(d.T)} の位置`; }
-  R.oninput=()=>{ stop(); set(a+(b-a)*R.value/1000); };
-  $('rbAll').onclick=()=>{ stop(); R.value=1000; set(null); };
-  $('rbPlay').onclick=()=>{ if(routePlay){ stop(); return; } if(+R.value>=1000) R.value=0; $('rbPlay').textContent='⏸';
-    routePlay=setInterval(()=>{ if(!document.getElementById('rbR')){ clearInterval(routePlay); routePlay=null; return; } R.value=+R.value+4; set(a+(b-a)*R.value/1000); if(+R.value>=1000) stop(); },100); };
+  const $=i=>document.getElementById(i), R=$('rbR'), span=Math.max(1,b-a), rate=Math.max(20,Math.min(300,span/1000/25));   // 1倍＝1日なら5分を1秒、1営業なら全体を約25秒
+  const show=t=>{ const e=ev.filter(x=>x.t<=t).pop(); if(!e){ routeNow(); return; } const lim=e.k==='rest'||e.k==='kaiso'||e.k==='kiko'?1e12:240000; routeNow(t-e.t<=lim? e.txt : '', e.k); };
+  const set=(v,noR)=>{ const was=d.T; d.T=v; $('rbT').textContent=v==null?`${tHM(a)}〜${tHM(b)}`:`${tHM(v)}`; if(!noR) R.value=v==null?1000:Math.round((v-a)/span*1000); if((was==null)!==(v==null)) drawRoute(); else drawTrail(); };
+  const stop=()=>{ if(routePlay) clearInterval(routePlay); routePlay=null; if($('rbPlay')){ $('rbPlay').textContent='▶'; $('rbPlay').setAttribute('aria-label','再生'); } };
+  if(d.T!=null){ R.value=Math.round((d.T-a)/span*1000); $('rbT').textContent=tHM(d.T); }
+  $('rbS').onchange=e=>{ playSpeed=+e.target.value; try{ localStorage.setItem('taxi_play_speed',playSpeed); }catch(_){} };
+  R.oninput=()=>{ stop(); const v=a+span*R.value/1000; set(v,true); show(v); };
+  $('rbAll').onclick=()=>{ stop(); set(null); routeNow(); };
+  $('rbPlay').onclick=()=>{ if(routePlay){ stop(); return; } let t=d.T==null||d.T>=b? a : d.T, hold=0, last=performance.now(), keep=0;
+    let n=ev.findIndex(e=>e.t>t||(e.t===t&&t===a)); if(n<0) n=ev.length; $('rbPlay').textContent='⏸'; $('rbPlay').setAttribute('aria-label','一時停止'); if(d.T!==t) set(t);
+    routePlay=setInterval(()=>{ if(!$('rbR')||routeData!==d){ clearInterval(routePlay); routePlay=null; return; }
+      const now=performance.now(), dt=Math.min(300,now-last); last=now; if(hold>0){ hold-=dt; return; }
+      let nt=t+dt*rate*playSpeed; const i=idxAt(d.pts,t), p=d.pts[i], q=d.pts[i+1];
+      if(q && q.t-p.t>180000 && (q.b||distM(p,q)<150)){ const e=ev[n]; nt=Math.max(nt, e&&e.t<q.t? e.t : q.t); }      // 止まっている間は飛ばす
+      if(n<ev.length && ev[n].t<=nt){ const e=ev[n++]; nt=Math.max(t,e.t); routeNow(e.txt,e.k); keep=now+(e.hold?2000:2500); if(e.hold) hold=2000; }
+      else if(keep&&now>keep){ keep=0; const e=ev[n-1]; if(e&&(e.k==='on'||e.k==='off'||e.k==='hw')){ const c=ev.slice(0,n).filter(x=>x.k==='kiko').pop(); if(c) routeNow(c.txt,'kiko'); else routeNow(); } }
+      t=Math.min(b,nt); set(t); if(t>=b && n>=ev.length && hold<=0) stop(); },50); };
   if(d.opt.edit){ $('rbClose').onclick=()=>{ viewKey=null; renderMap(); };
     $('rbEdit').onclick=e=>{ e.stopPropagation(); if(map.getContainer().classList.contains('fs')) toggleFullscreen(); openShiftEdit(d.opt.edit); document.getElementById('shiftPop').scrollIntoView({block:'center'}); }; }
 }
@@ -1353,26 +1540,34 @@ function renderViewTrack(){ const s=shiftObj(viewKey), a=s.points[0].t, b=s.poin
   showRoute(s.points, p=>timeCol((p.t-a)/Math.max(1,b-a)), {edit:viewKey});
   document.getElementById('mapLegend').innerHTML=`<b>${viewKey.slice(5,10)} の走行ルート</b><div style="display:flex;align-items:center;gap:6px;margin-top:4px">開始<i style="flex:1;min-width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,${[0,.25,.5,.75,1].map(timeCol).join(',')})"></i>終了</div>`;
   const ml=document.getElementById('mapMemoList'); if(ml) ml.innerHTML=''; const cl=document.getElementById('mapColorLegend'); if(cl) cl.style.display='none'; }
-function drawStateRoute(track, iv, winS, winE){
+function drawStateRoute(track, M, winS, winE, only){
   let s0=(winS!=null?winS:track.startT), e0=(winE!=null?winE:track.endT), pts=track.points.filter(p=>p.t>=s0-1000 && p.t<=e0+1000);
   // 窓に点がほぼ無ければ録跡全体で描く（出庫/帰庫のズレで線が消えないように）
   if(pts.length<2) pts=track.points; if(pts.length<2) return 0;
-  showRoute(pts, p=>cv(STATE_COL[stateAt(p.t,iv)]||'--s5'));
+  if(only!=null){ const x=M.R[only]; if(!x||x.s==null||x.e==null) return 0; pts=M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1); if(pts.length<3) return 0; }
+  const a=pts[0].t, b=pts[pts.length-1].t;
+  showRoute(pts, p=>stCol(only!=null?'jitsu':M.state(p.t)), {ev:modelEvents(M,a,b,only), hw:M.hw, only, rest:M.rest});
   return 1;   // 0なら直線フォールバックに使う
 }
 /* 出庫(13時)をまたぐ時間帯は勤務の頭に寄せて並べる */
 function evSortT(w){ const a=shiftMin(w.from), b=shiftMin(w.to); return b<a? 780 : a; }
 /* その日の営業を時刻順に並べた表（イベントとは関連付けない） */
-function renderDayTimeline(date, rides){
+function renderDayTimeline(date, rides, M){
   const el=document.getElementById('mapMemoList'); if(!el) return;
   if(!rides.length){ el.innerHTML='<p class="muted small" style="margin:6px 0">この日の営業データが無い。</p>'; return; }
-  const rows=rides.map((r,i)=>({t:shiftMin(toMin(r.on)), html:
-    `<td>${r.on}</td><td>${i+1}</td><td style="text-align:left">${shortAddr(r.from)} → ${shortAddr(r.to)}</td>`+
-    `<td>${fmtYen(r.fare)}</td><td class="small" style="text-align:left">${(r.type||'')}${r.outlier?' ⚠':''}${r.cat?' 🏷'+esc(r.cat):''} ${esc(r.memo)}</td>`}));
+  const f=focusRide&&focusRide.date===date?focusRide.i:null;
+  const rows=rides.map((r,i)=>{ const x=M&&M.R[i], hw=x&&x.e!=null? M.hw.filter(h=>h.s<x.e&&h.e>x.s) : [];
+    return {t:x&&x.s!=null?x.s:shiftMin(toMin(r.on)), html:`<tr${f===i?' style="background:var(--surface2)"':''}>
+    <td>${esc(r.on)}</td><td><button class="icon-btn foR" data-i="${i}" aria-label="${i+1}番目の営業だけ地図に表示" style="min-width:40px;${f===i?'background:var(--accent);color:#fff':''}">${i+1}</button></td><td style="text-align:left">${esc(shortAddr(r.from))} → ${esc(shortAddr(r.to))}${hw.map(h=>`<div class="small" style="color:${HW_COL}">高速 ${esc(h.in||'？')} → ${esc(h.out||'？')}</div>`).join('')}</td>
+    <td>${fmtYen(r.fare)}</td><td class="small" style="text-align:left">${(r.type||'')}${r.outlier?' ⚠':''}${r.cat?' 🏷'+esc(r.cat):''} ${esc(r.memo)}</td></tr>`}; });
+  if(M){ const add=(x,l,c)=>rows.push({t:x.s,html:`<tr><td>${tHM(x.s)}</td><td></td><td colspan="3" style="text-align:left"><b style="color:${c}">${l}</b> <span class="small muted">${tHM(x.s)}〜${tHM(x.e)}</span></td></tr>`});
+    M.rest.forEach(x=>add(x,durTxt(x.e-x.s)+'休憩',REST_COL)); M.kaiso.forEach(x=>add(x,durTxt(x.e-x.s)+'回送',cv('--s4'))); if(M.kiko) add(M.kiko,'帰庫ルート',KIKO_COL);
+    M.hw.filter(h=>!M.R.some(x=>x.s!=null&&x.e!=null&&h.s<x.e&&h.e>x.s)).forEach(h=>add(h,'高速 '+esc(h.in||'？')+' → '+esc(h.out||'？'),HW_COL)); }
   rows.sort((a,b)=>a.t-b.t);
-  el.innerHTML=`<h2 style="font-size:14px;margin:14px 0 8px">${date}(${wdayOf(date)}) の営業ルート <span class="sub muted small">乗せた順</span></h2>`+
-    `<table><thead><tr><th>時刻</th><th>#</th><th>乗車地 → 降車地</th><th>料金</th><th>種別・メモ</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr>${r.html}</tr>`).join('')+`</tbody></table>`;
+  el.innerHTML=`<div class="row" style="align-items:center;margin:14px 0 8px"><h2 style="font-size:14px;margin:0">${date}(${wdayOf(date)}) の営業ルート</h2><button class="icon-btn" id="mkOpen">休憩・回送・高速を設定</button></div>`+
+    `<p class="small muted" style="margin:0 0 6px">番号を押すと、その営業だけ地図に出ます。</p><div style="overflow-x:auto"><table><thead><tr><th>時刻</th><th>#</th><th style="text-align:left">乗車地 → 降車地</th><th>料金</th><th style="text-align:left">種別・メモ</th></tr></thead><tbody>`+
+    rows.map(r=>r.html).join('')+`</tbody></table></div>`;
+  el.querySelectorAll('.foR').forEach(b=>b.onclick=()=>focusOn(date,+b.dataset.i)); document.getElementById('mkOpen').onclick=()=>openMarks(date);
 }
 /* Leafletのオーバーレイ(ポップアップ/ツールチップ)をDOMごと確実に消す */
 function removeOverlay(o){
@@ -1476,10 +1671,10 @@ function odEditHTML(a){
     <div class="od-edit" data-i="${i}">
       <div class="od-sub"><span class="od-t">${r.on||''}</span> ${fmtYen(r.fare)}</div>
       <select class="od-cat">${catOptions(r.cat)}</select>
-      <textarea class="od-memo" placeholder="メモ" rows="2">${esc(r.memo)}</textarea>
+      <div class="od-sub">メモ</div><textarea class="od-memo" aria-label="メモ" rows="2">${esc(r.memo)}</textarea>
     </div>`).join('');
   const mgr=`<details class="od-mgr"><summary class="muted">カテゴリを作る/消す</summary>
-      <div class="od-mgr-row"><input class="od-newcat" placeholder="新カテゴリ名"><button class="od-addcat" type="button">作成</button></div>
+      <div class="od-mgr-row"><span class="od-sub">新しい名前</span><input class="od-newcat" aria-label="新しいカテゴリの名前"><button class="od-addcat" type="button">作成</button></div>
       <div class="od-mgr-row"><select class="od-delcat"><option value="">削除…</option>${CATS.map(c=>`<option>${esc(c)}</option>`).join('')}</select><button class="od-docdel" type="button">削除</button></div>
     </details>`;
   return `<div class="od-body"><div class="od-h"><b>メモ・カテゴリ</b></div>${rides}${mgr}<div class="od-tip">もう一度タップ → 最初に戻る</div></div>`;
@@ -1600,7 +1795,7 @@ function renderPastEvents(){
   if(!evs.length){ box.innerHTML='<p class="small muted">選んだ日にイベントは無い。</p>'; return; }
   box.innerHTML=evs.map(ev=>{
     const id=esc(ev.id);
-    const F=(k,ph,val,w)=>`<input class="evf" data-id="${id}" data-k="${k}" placeholder="${ph}" value="${esc(val==null?'':val)}" style="min-width:${w||120}px">`;
+    const F=(k,ph,val,w)=>`<input class="evf" data-id="${id}" data-k="${k}" aria-label="${ph}" value="${esc(val==null?'':val)}" style="min-width:${w||120}px">`;
     return `<details class="day-det"><summary>${esc(ev.date)} ・${esc(ev.name)}${ev.venue?' ＠'+esc(ev.venue):''} <button class="evdel" data-id="${id}">削除</button></summary>
       <div class="ride-edit"><span class="small" style="min-width:64px">日付</span><input type="date" class="evf" data-id="${id}" data-k="date" value="${esc(ev.date)}"></div>
       <div class="ride-edit"><span class="small" style="min-width:64px">名称</span>${F('name','イベント名',ev.name,200)}</div>
@@ -1778,29 +1973,51 @@ function renderEvList(){
     renderEvDates(box); box.insertAdjacentHTML('afterbegin',`<p class="muted small" style="margin:6px 0">${timeOn?'今の時間帯':d}のイベントは無い。</p>`);
     return;
   }
-  box.innerHTML='<button class="icon-btn" id="evBack" style="margin:0 0 8px">← 一覧に戻る</button>'+list.map((ev,i)=>{
+  box.innerHTML='<button class="icon-btn" id="evBack" style="margin:0 0 8px">← 一覧に戻る</button><div class="ev-grid head"><span>地図に<br>表示</span><span></span><span></span></div>'+list.map((ev,i)=>{
     const act=evActive(ev);
-    const badge = act.length
-      ? act.map(a=>`<span class="ev-badge on ${a.kind}">${esc(a.label)} 中</span>`).join(' ')
-      : '<span class="ev-badge">時間外</span>';
-    const wins=evWindows(ev).map(w=>`${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}`).join(' ／ ');
-    return `<div class="ev-row">
-      <label class="small"><input type="checkbox" class="evshow" data-id="${esc(ev.id)}" ${ev.hide?'':'checked'}></label>
-      <span class="nm">${esc(ev.name)}</span>
-      <span class="small muted">${ev.date.slice(5)} ${esc(ev.venue||ev.address)}${ev.lat==null?' <span class="pill">座標なし</span>':''}</span>
-      ${badge}
-      <span class="ev-win" style="flex:1; min-width:200px">${wins||'<span class="muted">時間の指定なし</span>'}</span>
-      <button class="del evdel" data-id="${esc(ev.id)}">削除</button>
+    const badge = act.map(a=>`<span class="ev-badge on ${a.kind}">いま${esc(a.label)}</span>`).join(' ');
+    const wins=evWindows(ev).map(w=>`${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}`).join('<br>');
+    return `<div class="ev-grid">
+      <label class="c"><input type="checkbox" class="evshow" data-id="${esc(ev.id)}" aria-label="${esc(ev.name)}を地図に表示" ${ev.hide?'':'checked'}></label>
+      <div class="b"><b>${esc(ev.name)}</b> ${badge}<div class="small muted">${ev.date.slice(5).replace('-','/')} ${esc(ev.venue||ev.address)}${ev.lat==null?' <span class="pill">座標なし</span>':''}</div>
+        <div class="ev-win">${wins||'<span class="muted">時間の指定なし</span>'}</div>${ev.note?`<div class="small" style="white-space:pre-line">📝 ${esc(ev.note)}</div>`:''}</div>
+      <button class="icon-btn evedit" data-id="${esc(ev.id)}">編集</button>
     </div>`;
   }).join('');
   document.getElementById('evBack').onclick=()=>{ evDatesOn=true; renderEvList(); };
   box.querySelectorAll('.evshow').forEach(c=>c.onchange=()=>{
     const ev=EVENTS.find(x=>x.id===c.dataset.id); if(!ev) return;
-    ev.hide=!c.checked; saveEvents(); evChanged();
+    ev.hide=!c.checked; if(c.checked) document.getElementById('evOn').checked=true; saveEvents(); evChanged();
   });
-  box.querySelectorAll('.evdel').forEach(b=>b.onclick=()=>{
-    EVENTS=EVENTS.filter(x=>x.id!==b.dataset.id); saveEvents(); evChanged();
-  });
+  box.querySelectorAll('.evedit').forEach(b=>b.onclick=()=>openEventEdit(b.dataset.id));
+}
+/* イベントの編集。時間帯（準備・設営／来場／終演・退場）は、直したときだけ個別の時間として保存する */
+function openEventEdit(id){
+  const ev=EVENTS.find(x=>x.id===id); if(!ev) return;
+  const W=[['prep','準備・設営'],['in','来場'],['out','終演・退場']], cur=evWindows(ev), t5=v=>{ const m=toMin(v); return m==null||isNaN(m)?'':m2hm(m); };
+  const val=k=>{ const w=cur.find(x=>x.kind===k); return w?[m2hm(w.from),m2hm(w.to)]:['','']; }, extra=cur.filter(w=>!W.some(x=>x[0]===w.kind)||cur.find(y=>y.kind===w.kind)!==w);
+  const was=W.map(([k])=>val(k));
+  const e=openSheet(`<h2>イベントを編集</h2>
+    <label class="f">タイトル<input type="text" id="eeName" value="${esc(ev.name)}"></label>
+    <label class="f">日付<input type="date" id="eeDate" value="${esc(ev.date)}"></label>
+    <label class="f">会場<input type="text" id="eeVenue" value="${esc(ev.venue)}"></label>
+    <label class="f">住所<input type="text" id="eeAddr" value="${esc(ev.address)}"></label>
+    <div class="three"><label class="f">開場<input type="time" id="eeOpen" value="${t5(ev.open)}"></label><label class="f">開始<input type="time" id="eeStart" value="${t5(ev.start)}"></label><label class="f">終了<input type="time" id="eeEnd" value="${t5(ev.end)}"></label></div>
+    <h3>時間帯</h3>${W.map(([k,l],i)=>`<div class="tr"><span>${l}</span><input type="time" class="eeW" data-i="${i}" data-n="0" aria-label="${l}の始まり" value="${was[i][0]}">〜<input type="time" class="eeW" data-i="${i}" data-n="1" aria-label="${l}の終わり" value="${was[i][1]}"></div>`).join('')}
+    <label class="f">メモ<textarea id="eeNote">${esc(ev.note)}</textarea></label>
+    <div class="msg" id="eeMsg" role="status"></div>
+    <button class="wide main" id="eeSave">保存</button><button class="wide" id="eeX">閉じる</button><button class="wide danger" id="eeDel">このイベントを削除</button>`);
+  const q=i=>e.querySelector('#'+i); q('eeX').onclick=closeSheet;
+  q('eeDel').onclick=()=>{ if(!confirm((ev.name||'このイベント')+' を削除する？')) return; EVENTS=EVENTS.filter(x=>x!==ev); saveEvents(); closeSheet(); evChanged(); renderPastEvents(); };
+  q('eeSave').onclick=async()=>{
+    const name=q('eeName').value.trim(), date=q('eeDate').value; if(!name||!date){ q('eeMsg').textContent='タイトルと日付を入れてください'; return; }
+    const now=W.map(()=>['','']); e.querySelectorAll('.eeW').forEach(x=>{ now[x.dataset.i][x.dataset.n]=x.value; });
+    const half=now.findIndex(w=>!w[0]!==!w[1]); if(half>=0){ q('eeMsg').textContent=W[half][1]+'は、始まりと終わりの両方を入れてください'; return; }
+    const addr=q('eeAddr').value.trim(), venue=q('eeVenue').value.trim(), moved=addr!==(ev.address||'') || (!addr && venue!==(ev.venue||''));
+    Object.assign(ev,{name,date,venue,address:addr,note:q('eeNote').value.trim()});                 // idは変えない（変えると他の端末で二重になる）
+    [['open','eeOpen'],['start','eeStart'],['end','eeEnd']].forEach(([k,i])=>{ if(q(i).value) ev[k]=q(i).value; else delete ev[k]; });
+    if(JSON.stringify(now)!==JSON.stringify(was)){ const ws=W.map(([k,l],i)=>({label:l,kind:k,from:now[i][0],to:now[i][1]})).filter(w=>w.from).concat(extra.map(w=>({label:w.label,kind:w.kind,from:m2hm(w.from),to:m2hm(w.to)}))); if(ws.length) ev.windows=ws; else delete ev.windows; }
+    if(moved){ delete ev.lat; delete ev.lng; } saveEvents(); closeSheet(); evChanged(); renderPastEvents(); if(moved) await geocodeEvents(false); };
 }
 /* --- 座標取得 --- */
 async function geocodeEvents(force){
@@ -1819,7 +2036,7 @@ async function geocodeEvents(force){
   if(curTab==='map') evChanged();
 }
 /* 日付や時刻を動かしたとき。日別モードなら営収側も描き直す */
-function evChanged(){ if(mapMode==='day') renderMap(); else renderEvents(); }
+function evChanged(){ if(mapMode==='day') bgRenderMap(); else renderEvents(); }
 
 /* --- 配線 --- */
 function evWire(){
@@ -1908,9 +2125,9 @@ async function geocodeAll_(force){
     }
     if(coord){ r[kk]=coord[1]; r[k==='from'?'fromLng':'toLng']=coord[0]; }
     done++; if(st) st.textContent=`座標取得中… ${done}/${need.length}`;
-    if(done%6===0){ save(); if(curTab==='map') renderMap(); }
+    if(done%6===0){ save(); if(curTab==='map') bgRenderMap(); }
   }
-  save(); if(st) st.textContent=''; if(curTab==='map') renderMap();
+  save(); if(st) st.textContent=''; if(curTab==='map') bgRenderMap();
 }
 async function gsi(addr){
   try{
@@ -1934,6 +2151,7 @@ document.getElementById('tabs').addEventListener('click',e=>{
   if(curTab==='map'){ setTimeout(()=>{ map&&map.invalidateSize(); renderMap(); },60); }
 });
 function renderCurrent(){
+  updateCond();
   document.getElementById('fOutlier').style.display = (curTab==='summary')?'none':'';
   // シーズン比較(A×B・＋シーズン)はサマリー・時間別だけに出す
   const gc=document.getElementById('grpCmp'); if(gc) gc.style.display=(curTab==='summary')?'':'none';
@@ -1943,6 +2161,27 @@ function renderCurrent(){
   document.getElementById('scopeInfo').textContent=`${scopedDays().length}日 / ${scopedRides().length}乗車`;
 }
 
+/* ---------- 条件 ---------- */
+function openSheet(html){ closeSheet(); const e=document.createElement('div'); e.id='sheet'; e.setAttribute('role','dialog'); e.setAttribute('aria-modal','true');
+  e.innerHTML='<div class="box">'+html+'</div>'; document.body.appendChild(e); return e; }
+function closeSheet(){ const e=document.getElementById('sheet'); if(e) e.remove(); }
+function condOpen(v){ const p=document.getElementById('condPanel'), b=document.getElementById('condBtn'); if(v==null) v=p.style.display==='none';
+  p.style.display=v?'':'none'; b.setAttribute('aria-expanded',v?'true':'false'); }
+function updateCond(){
+  const a=[], md=x=>x.slice(5).replace('-','/');
+  if(state.dates.size){ const d=[...state.dates].sort(); a.push(d.length>2? d.length+'日分' : d.map(md).join('・')); }
+  if(state.wday) a.push(state.wday+'曜'); if(state.weather) a.push(state.weather);
+  if(state.shukkoFrom!==''||state.shukkoTo!=='') a.push('出庫'+(state.shukkoFrom===''?'':state.shukkoFrom)+'〜'+(state.shukkoTo===''?'':state.shukkoTo)+'時');
+  if(state.season) a.push(state.season); if(state.from||state.to) a.push((state.from?md(state.from):'')+'〜'+(state.to?md(state.to):''));
+  if(mapCatFilter && curTab==='map') a.push(mapCatFilter);
+  document.getElementById('grpCat').style.display=curTab==='map'?'':'none';                  // 客カテゴリは地図の点の絞り込み
+  document.getElementById('condN').textContent=a.length?'（'+a.length+'）':''; document.getElementById('condInfo').textContent=a.join('、');
+  document.getElementById('condBtn').classList.toggle('on',!!a.length); document.getElementById('condClear').style.display=a.length?'':'none'; }
+document.getElementById('condBtn').onclick=()=>condOpen();
+document.getElementById('condClear').onclick=()=>{ state.dates.clear(); Object.assign(state,{wday:'',weather:'',shukkoFrom:'',shukkoTo:'',season:'',from:'',to:''}); mapCatFilter='';
+  ['fWday','fWeather','fShukkoFrom','fShukkoTo','fSeason','fFrom','fTo','mapCat'].forEach(i=>{ document.getElementById(i).value=''; }); updateCalInfo(); refreshDateSelector(); renderCurrent(); };
+{ const h=document.querySelector('header'), f=()=>document.documentElement.style.setProperty('--hh',h.offsetHeight+'px'); if(window.ResizeObserver) new ResizeObserver(f).observe(h); f(); }
+
 /* ---------- セグメント/フィルタ配線 ---------- */
 function segWire(id, key, cb){
   document.getElementById(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return;
@@ -1951,7 +2190,7 @@ function segWire(id, key, cb){
 }
 segWire('sumMetric','m',v=>{sumMetric=v; renderSummary();});
 segWire('sumGroup','g',v=>{sumGroup=v; renderSummary();});
-segWire('mapMode','m',v=>{ mapMode=v; viewKey=null; renderMap(); });
+segWire('mapMode','m',v=>{ mapMode=v; viewKey=null; focusRide=null; renderMap(); });
 document.getElementById('odClear').onclick=()=>{ closeAllOD(); };
 // 客カテゴリ絞り込み
 document.getElementById('mapCat').onchange=e=>{ mapCatFilter=e.target.value; renderMap(); };
@@ -2096,7 +2335,7 @@ async function loadTracks(){
     if(await saveTracks()===true && !trkPend) localStorage.removeItem(LS_TRACK);   // 引っ越しが成功してから旧保存を消す
   }catch(e){ trkReady=true; trackSaveFailed(e,true); trkRetryLater(); }
   finally{ trkLoading=false; }
-  renderShiftList(); if(curTab==='data') renderDataTab(); if(map) renderMap();
+  renderShiftList(); if(curTab==='data') renderDataTab(); if(map) bgRenderMap();
   if(!first && trkLoaded) linkTracks();
 }
 async function trkReadAll(){ return [await trkRun('tracks','readonly',st=>st.getAllKeys()), await trkRun('tracks','readonly',st=>st.getAll())]; }
@@ -2108,12 +2347,15 @@ function distM(a,b){ const R=6371000, toR=x=>x*Math.PI/180;
   const s=Math.sin(dla/2)**2 + Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dlo/2)**2;
   return 2*R*Math.asin(Math.min(1,Math.sqrt(s))); }
 function trackKm(t){ let m=0; for(let i=1;i<t.length;i++) if(!t[i].b) m+=distM(t[i-1],t[i]); return m/1000; }
+let recSt=[];                                        // 記録中に付けた休憩・回送 {k:'rest'|'kaiso', s, e}
+const recNow=()=>{ const x=recSt[recSt.length-1]; return x&&!x.e? x.k : ''; };
+function recMark(k){ const c=recNow(), t=Date.now(); if(c) recSt[recSt.length-1].e=t; if(k&&k!==c) recSt.push({k,s:t}); persistActive(); recLastSave=t; updateShiftBtn(); }
+function openShiftMenu(){ const c=recNow(), e=openSheet(`<h2>乗務を記録中</h2><p>${recKm.toFixed(1)}km 記録しました。休憩や回送のあいだも記録は続きます。</p>
+    <button class="wide" id="smR">${c==='rest'?'休憩を終わる':'休憩に入る'}</button><button class="wide" id="smK">${c==='kaiso'?'回送を終わる':'回送にする'}</button><button class="wide danger" id="smE">乗務終了</button><button class="wide" id="smX">閉じる</button>`), on=(i,f)=>{ e.querySelector(i).onclick=()=>{ closeSheet(); f(); }; };
+  on('#smR',()=>recMark('rest')); on('#smK',()=>recMark('kaiso')); on('#smE',()=>stopShift('ask')); on('#smX',()=>{}); }
 function updateShiftBtn(){
-  const b=document.getElementById('shiftBtn'), s=document.getElementById('shiftStat');
-  if(!b) return;
-  if(recOn){ b.textContent='■ 乗務終了'; b.classList.add('active');
-    if(s) s.textContent=`⏺ 記録中 ${recTrack.length}点 / ${recKm.toFixed(1)}km`; }
-  else { b.textContent='▶ 乗務開始'; b.classList.remove('active'); if(s) s.textContent=''; }
+  const b=document.getElementById('shiftBtn'); if(!b) return; const c=recNow();
+  b.textContent=recOn? (c==='rest'?'☕ 休憩中':c==='kaiso'?'回送中':'■ 記録中 '+recKm.toFixed(1)+'km') : '▶ 乗務開始'; b.classList.toggle('active',recOn);
 }
 function updateRecLine(){
   if(!map || !window.L || document.hidden) return;   // 画面が消えている間は描かない（電池の節約）
@@ -2123,7 +2365,7 @@ function updateRecLine(){
 }
 let actQ=Promise.resolve(), actWait=0;
 function persistActive(){ if(!recOn || actWait>1) return;      // 保存が詰まっている間は積み上げない（次の回でまとめて保存）
-  const v={date:recDate, points:recTrack}; actWait++;
+  const v={date:recDate, points:recTrack, st:recSt}; actWait++;
   actQ=actQ.then(async()=>{ v.at=Date.now();
     try{ await trkWrite('active',st=>{ st.put(v,'cur'); }); localStorage.removeItem(LS_TRACK_ACT); if(trkLoaded&&!trkRetryT) trackSaveOk(); }
     catch(e){ let kept=true; try{ localStorage.setItem(LS_TRACK_ACT, JSON.stringify(v)); }catch(_){ kept=false; } trackSaveFailed(e,kept); }
@@ -2200,7 +2442,7 @@ async function linkTracks(dates){
     }
     if(await saveTracks()===false) return;
     renderShiftList();
-    if(done.length){ if(curTab==='data') renderDataTab(); if(map) renderMap(); alert('🚕 乗務記録を営業データと結びつけて確定した\n'+done.join('\n')); }
+    if(done.length){ if(curTab==='data') renderDataTab(); if(map) bgRenderMap(); alert('🚕 乗務記録を営業データと結びつけて確定した\n'+done.join('\n')); }
   }catch(e){ console.warn('link',e); }
   finally{ linkBusy=false; if(linkAgain){ linkAgain=false; linkTracks(); } }
 }
@@ -2242,7 +2484,7 @@ async function syncTracks(){
     v.last=last;
     if(got){ if(await saveTracks()===false) return; }                 // 端末に保存できてから「受け取り済み」にする
     const w=tsState(); v.del=[...new Set(v.del.concat(w.del.filter(k=>!gone.has(k))))].filter(k=>!TRACKS[k]); if(uid!==_uid||!tsSave(v)) return;
-    if(got){ renderShiftList(); if(curTab==='data') renderDataTab(); else if(curTab==='map') renderMap(); }
+    if(got){ renderShiftList(); if(curTab==='data') renderDataTab(); else if(curTab==='map') bgRenderMap(); }
     // 2. 送る
     const send=(k,b)=>withLimit(60000,(ok,ng)=>col.doc(k).set(Object.assign(b,{upd:firebase.firestore.FieldValue.serverTimestamp()})).then(ok,ng));
     const done=(k,sg)=>{ const x=tsState(); if(sg){ x.sig[k]=sg; if(!TRACKS[k]) x.del.push(k); } else { delete x.sig[k]; x.del=x.del.filter(y=>y!==k); } tsSave(x); };
@@ -2262,7 +2504,7 @@ async function pullNewDays(){
   if(!Object.keys(TRACKS).some(k=>{ const s=shiftObj(k); return s&&!s.linked&&!s.archived; })) return;
   pullT=Date.now();
   try{ const doc=await _fs.collection(CLOUD_COLLECTION).doc(_uid).get(), d=doc.exists&&doc.data();
-    const add=((d&&d.days)||[]).filter(x=>x&&!DB.some(y=>y.date===x.date)); if(!add.length) return;
+    const add=unpackDays((d&&d.days)||[]).filter(x=>x&&!DB.some(y=>y.date===x.date)); if(!add.length) return;
     DB=DB.concat(add).sort((a,b)=>a.date<b.date?-1:1); lsSet(LS_KEY,JSON.stringify(DB));
     renderCurrent(); refreshDateSelector(); geocodeAll(false);
   }catch(e){ console.warn('pull',e); } }
@@ -2270,7 +2512,7 @@ function startShift(resume){
   if(recOn && !resume) return;
   if(!navigator.geolocation){ alert('この端末では位置情報が使えない'); return; }
   recOn=true; acquireWake();
-  if(!resume){ recDate=shiftDateNow(); recTrack=[]; persistActive(); }
+  if(!resume){ recDate=shiftDateNow(); recTrack=[]; recSt=[]; persistActive(); }
   recKm=trackKm(recTrack);
   try{ recWatchId=navigator.geolocation.watchPosition(onRecPos, onRecErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000, record:true}); }
   catch(e){ onRecErr(e); }
@@ -2278,13 +2520,14 @@ function startShift(resume){
 }
 async function stopShift(silent){
   if(!recOn) return;
-  if(silent!==true && !confirm('記録を止めて保存する？')) return;
+  if(silent!==true && silent!=='ask' && !confirm('記録を止めて保存する？')) return;
+  if(recNow()) recSt[recSt.length-1].e=Date.now();
   if(recWatchId!=null && navigator.geolocation){ navigator.geolocation.clearWatch(recWatchId); recWatchId=null; }
   recOn=false; releaseWake();
   let ok=true; const t0=(recTrack[0]||{}).t; const have=new Set(dayKeys(recDate).flatMap(k=>shiftObj(k).points.map(p=>p.t)));
   recTrack=recTrack.filter(p=>!have.has(p.t));        // 保存済みの点は二重に入れない
   if(recTrack.length>=2){
-    TRACKS[newShiftKey(recDate)]={points:recTrack, startT:recTrack[0].t, endT:recTrack[recTrack.length-1].t};
+    TRACKS[newShiftKey(recDate)]=Object.assign({points:recTrack, startT:recTrack[0].t, endT:recTrack[recTrack.length-1].t}, recSt.length?{st:recSt.filter(x=>x.e)}:{});
     ok=await saveTracks();
   }
   if(ok!==false) clearActive(t0); else trkClearLater=t0==null?0:t0;                       // 保存できたときだけ、記録中データを消す
@@ -2301,7 +2544,7 @@ function newShiftKey(date, from){ if(!from && !TRACKS[date]) return date; let n=
 function joinTracks(keys){                            // 複数の記録を時刻順に1本へ（記録の切れ目は線をつながない）
   const ts=keys.map(shiftObj).filter(s=>s&&s.points&&s.points.length).sort((a,b)=>a.points[0].t-b.points[0].t); if(!ts.length) return null;
   const pts=[]; ts.forEach((s,i)=>s.points.forEach((p,j)=>pts.push(i&&!j?Object.assign({},p,{b:1}):p)));
-  return {points:pts, startT:Math.min(...ts.map(s=>s.startT)), endT:Math.max(...ts.map(s=>s.endT))}; }
+  const st=ts.flatMap(s=>s.st||[]); return Object.assign({points:pts, startT:Math.min(...ts.map(s=>s.startT)), endT:Math.max(...ts.map(s=>s.endT))}, st.length?{st}:{}); }
 function dayTrack(date){ return joinTracks(dayKeys(date)); }
 /* 録跡を正規化（旧＝配列 / 新＝{points,startT,endT}） */
 function shiftObj(date){ let v=TRACKS[date]; if(!v) return null;
@@ -2354,7 +2597,7 @@ async function resumeActiveTrack(){
   if(c[1] && c[1].points.length>1 && !sameStart(c[0].points,c[1].points)){     // 別の記録が残っていたら捨てずに一覧へ
     const p=c[1].points; TRACKS[newShiftKey(c[1].date)]={points:p, startT:p[0].t, endT:p[p.length-1].t}; await saveTracks(); renderShiftList(); }
   if(recOn) return;
-  recDate=c[0].date||todayStr(); recTrack=c[0].points; startShift(true); persistActive();   // 再読み込み後もGPS記録を再開
+  recDate=c[0].date||todayStr(); recTrack=c[0].points; recSt=Array.isArray(c[0].st)?c[0].st:[]; startShift(true); persistActive();   // 再読み込み後もGPS記録を再開
 }
 /* 画面スリープ防止（乗務中は画面を消さない）。前面にいる間の記録を途切れにくくする */
 let wakeLock=null;
@@ -2419,7 +2662,7 @@ async function toggleOrient(){
 document.getElementById('locBtn').onclick=()=>doLocate(true);
 document.getElementById('oriBtn').onclick=toggleOrient;
 document.getElementById('fsBtn').onclick=toggleFullscreen;
-document.getElementById('shiftBtn').onclick=()=> recOn? stopShift() : startShift(false);
+document.getElementById('shiftBtn').onclick=()=> recOn? openShiftMenu() : startShift(false);
 document.getElementById('pickOk').onclick=pickConfirm;
 document.getElementById('pickClose').onclick=closePick;
 document.getElementById('copyBiz').onclick=()=>{ if(copyPending) copyDaysData(copyPending,false); document.getElementById('copyModal').style.display='none'; };
@@ -2618,7 +2861,7 @@ function askAndCopy(dates, label){
 }
 function renderDayCards(list, days){
   list.innerHTML=days.map(d=>{
-    const nf=(k,ph,val,num)=>`<input class="numf" data-date="${d.date}" data-k="${k}" ${num?'type="number"':'type="text"'} placeholder="${ph}" value="${esc(val==null?'':val)}" style="width:${num?90:76}px">`;
+    const nf=(k,ph,val,num)=>`<input class="numf" data-date="${d.date}" data-k="${k}" ${num?'type="number"':'type="text"'} value="${esc(val==null?'':val)}" style="width:${num?90:76}px">`;
     const nums=`<div class="ride-edit num-row">
       <span class="small" style="min-width:88px">基本データ</span>
       <label class="small">出庫 ${nf('shukko','13:07',d.shukko)}</label>
@@ -2635,7 +2878,7 @@ function renderDayCards(list, days){
         ${['晴れ','曇り','雨','雪'].map(w=>`<option ${d.weather===w?'selected':''}>${w}</option>`).join('')}
       </select></div>`;
     const dnote=`<div class="ride-edit"><span class="small" style="min-width:88px">営業メモ</span>
-      <textarea class="dn" data-date="${d.date}" placeholder="この営業についての覚え書き（道路・天気・イベント・気づき など）" style="flex:1; min-width:200px; min-height:46px; resize:vertical">${esc(d.note)}</textarea></div>`;
+      <textarea class="dn" data-date="${d.date}" style="flex:1; min-width:200px; min-height:46px; resize:vertical">${esc(d.note)}</textarea></div>`;
     const tr=dayTrack(d.date);
     const trBlock = (tr&&tr.points&&tr.points.length) ?
       `<div class="ride-edit" style="align-items:flex-start"><span class="small" style="min-width:88px">乗務記録</span><div id="trk_${d.date}" style="flex:1; min-width:240px"></div></div>` : '';
@@ -2649,7 +2892,7 @@ function renderDayCards(list, days){
         <span class="small" style="min-width:96px">${fmtYen(+r.fare||0)} ${r.type||''}</span>
         <label class="small"><input type="checkbox" class="ol" ${r.outlier?'checked':''}> 外れ値</label>
         <select class="cat" style="min-width:130px" title="客カテゴリ">${catOptions(r.cat)}<option value="__new__">＋新規カテゴリ…</option></select>
-        <input type="text" class="mm" placeholder="メモ" value="${esc(r.memo)}" style="flex:2; min-width:150px">
+        <label class="small" style="flex:2; min-width:150px; display:flex; align-items:center; gap:6px">メモ<input type="text" class="mm" value="${esc(r.memo)}" style="flex:1; min-width:0"></label>
       </div>`;
     }).join('');
     return `<details class="day-det"${d._new?'':' '}><summary>${d.date}(${wdayOf(d.date)})${d.weather?' ・'+d.weather:''}${d._new?' <span class="muted small">(データ無し)</span>':''}${d.note?' 📝':''} — 営収${fmtYen(+d.uriage||0)} / ${(d.rides||[]).length}乗車 &nbsp;<button class="daycopy" data-d="${d.date}">コピー</button> <button class="unsel" data-d="${d.date}">選択解除</button> <button class="del" data-d="${d.date}">削除</button></summary>${rides}</details>`;
@@ -2694,7 +2937,7 @@ function renderDayCards(list, days){
   });
 }
 /* 稼働時間（実車/空車/迎車/回送）の区間エディタ。同日内で時間が重複しないか検証 */
-const RUN_STATES=[['jitsu','実車'],['kuusha','空車'],['gei','迎車'],['kaiso','回送']];
+const RUN_STATES=[['jitsu','実車'],['kuusha','空車'],['gei','迎車'],['kaiso','回送'],['kyukei','休憩']];
 function runOverlaps(run){
   const segs=[];
   RUN_STATES.forEach(([k])=>(run[k]||[]).forEach(iv=>{ if(iv&&iv[0]&&iv[1]){ let a=shiftMin(toMin(iv[0])), b=shiftMin(toMin(iv[1])); if(b<=a) b+=1440; segs.push([a,b]); } }));
@@ -2748,11 +2991,11 @@ function renderEigyoAdd(date){
   box.innerHTML=`<div class="eig-grid">
     <label class="small">乗車 <span class="ehm" data-k="on"></span></label>
     <label class="small">降車 <span class="ehm" data-k="off"></span></label>
-    <div class="eig-ac"><input type="text" class="eaddr" data-f="from" placeholder="乗車地の住所"><button class="icon-btn emap" data-f="from" style="padding:2px 7px">🗺地図</button><div class="ac-list"></div></div>
-    <div class="eig-ac"><input type="text" class="eaddr" data-f="to" placeholder="降車地の住所"><button class="icon-btn emap" data-f="to" style="padding:2px 7px">🗺地図</button><div class="ac-list"></div></div>
-    <label class="small">料金 <input type="number" class="efare" placeholder="0" style="width:84px"></label>
+    <div class="eig-ac"><span class="small">乗車地の住所</span> <input type="text" class="eaddr" data-f="from" aria-label="乗車地の住所"><button class="icon-btn emap" data-f="from" style="padding:2px 7px">🗺地図</button><div class="ac-list"></div></div>
+    <div class="eig-ac"><span class="small">降車地の住所</span> <input type="text" class="eaddr" data-f="to" aria-label="降車地の住所"><button class="icon-btn emap" data-f="to" style="padding:2px 7px">🗺地図</button><div class="ac-list"></div></div>
+    <label class="small">料金 <input type="number" class="efare" style="width:84px"></label>
     <select class="etype"><option>アプリ</option><option>無線</option><option>流し</option></select>
-    <input type="text" class="epay" placeholder="支払(任意)" style="width:110px">
+    <label class="small">支払（任意） <input type="text" class="epay" style="width:110px"></label>
     <button class="icon-btn eadd" style="padding:3px 10px">営業を追加</button></div>`;
   box.querySelector('.ehm[data-k="on"]').innerHTML=hmSelPlain('eon_'+date,'');
   box.querySelector('.ehm[data-k="off"]').innerHTML=hmSelPlain('eoff_'+date,'');
@@ -2837,8 +3080,8 @@ function openPickMap(date, field){
   const inp=document.querySelector(`.eigyo-add[data-date="${date}"] .eaddr[data-f="${field}"]`);
   setTimeout(()=>{
     if(!window.L){ document.getElementById('pickAddr').textContent='地図を読み込めなかった'; return; }
-    if(!pickMap){ pickMap=L.map('pickMap').setView([35.68,139.76],13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© OpenStreetMap'}).addTo(pickMap);
+    if(!pickMap){ pickMap=L.map('pickMap',{doubleClickZoom:false}).setView([35.68,139.76],13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(pickMap);
       pickMap.on('click',e=>setPickMarker(e.latlng.lat, e.latlng.lng, true));
     }
     pickMap.invalidateSize();
@@ -2989,7 +3232,7 @@ document.getElementById('evAiCopyData').onclick=()=>{
 /* ---------- 数値表示トグル ---------- */
 document.getElementById('valuesBtn').onclick=()=>{
   showValues=!showValues;
-  document.getElementById('valuesBtn').textContent='123 数値'+(showValues?'ON':'OFF');
+  document.getElementById('valuesBtn').innerHTML='123<span class="pc"> 数値'+(showValues?'ON':'OFF')+'</span>'; document.getElementById('valuesBtn').style.borderColor=showValues?'var(--accent)':''; document.getElementById('valuesBtn').setAttribute('aria-label','グラフの数値 '+(showValues?'ON':'OFF'));
   renderCurrent();
 };
 
@@ -3065,7 +3308,7 @@ async function cloudLoad(uid){ _uid=uid; tsRuleNg=false;
     const d=doc.exists? doc.data():null;
     // 中身が空のクラウドでこの端末のデータを消さない。日・イベントは両方を残す形で合流させる
     if(d && Array.isArray(d.days) && d.days.length){
-      DB=mergeByKey(d.days, Array.isArray(DB)?DB:[], x=>x.date).sort((a,b)=>a.date<b.date?-1:1);
+      DB=mergeByKey(unpackDays(d.days), Array.isArray(DB)?DB:[], x=>x.date).sort((a,b)=>a.date<b.date?-1:1);
       lsSet(LS_KEY,JSON.stringify(DB));
       if(Array.isArray(d.seasons) && d.seasons.length){ SEASONS=d.seasons; SEASONS.forEach(s=>{ if(!s.excludes) s.excludes=[]; }); lsSet(LS_SEASON,JSON.stringify(SEASONS)); }
       if(Array.isArray(d.events)){
@@ -3093,6 +3336,7 @@ function mergeByKey(primary, extra, keyOf){
   (extra||[]).forEach(x=>{ if(!x) return; const k=keyOf(x); if(k==null||seen.has(k)) return; seen.add(k); out.push(x); });
   return out;
 }
+function unpackDays(ds){ (ds||[]).forEach(d=>{ if(d&&d.runJ){ try{ d.run=JSON.parse(d.runJ); }catch(e){} delete d.runJ; } }); return ds; }
 function syncBadge(t){ const b=document.getElementById('syncBadge'); if(b) b.textContent=t; }
 function pushCloud(){
   if(!_fs || !_uid || !_cloudRead) return;      // クラウドを読み終わる前に上書きしない
@@ -3103,6 +3347,7 @@ function pushCloud(){
     // JSONを通すことで undefined を落とす（Firestoreはundefinedを受け付けない）
     try{ payload=JSON.parse(JSON.stringify({days:DB, seasons:SEASONS, events:EVENTS, evopt:EVOPT, cats:CATS, updated:Date.now()})); }
     catch(e){ console.warn('sync payload', e); syncBadge('⚠ 同期できず'); return; }
+    payload.days.forEach(d=>{ if(d.run){ d.runJ=JSON.stringify(d.run); delete d.run; } });   // Firestoreは配列の中の配列を保存できない
     if(!Array.isArray(payload.days)){ syncBadge('⚠ 同期できず'); return; }
     try{
       _fs.collection(CLOUD_COLLECTION).doc(_uid).set(payload,{merge:true})
