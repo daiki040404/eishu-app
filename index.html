@@ -1370,7 +1370,7 @@ function openMarks(date, ride){
       el.querySelector('.hD').onclick=()=>{ hw.splice(+el.dataset.i,1); drawHw(); };
       if(!x.in) chips('in'); else if(!x.out) chips('out'); });
     q('hwAdd').onclick=()=>{ hw.push(blank()); drawHw(); }; };
-  drawHw(); if(!hwData) hwLoad().then(d=>{ if(d && document.body.contains(e) && !(document.activeElement&&document.activeElement.classList.contains('hN')&&document.activeElement.value)) drawHw(); });
+  drawHw(); if(!hwData) hwLoad().then(d=>{ if(!document.body.contains(e)) return; const n=document.activeElement; if(n&&n.classList.contains('hN')) n.oninput(); else if(d) drawHw(); });   // 入力中なら候補だけ出し直す
   q('mkX').onclick=closeSheet;
   q('mkSave').onclick=()=>{ hw=hw.filter(x=>x.in||x.out||x.s||x.e);
     if(hw.some(x=>!x.in||!x.out)){ q('mkMsg').textContent='高速は、入口と出口の両方を入れてください'; drawHw(); return; }
