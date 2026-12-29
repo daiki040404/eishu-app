@@ -3,13 +3,14 @@ workflows:
     name: 営収分析 iOS (TestFlight)
     instance_type: mac_mini_m2
     max_build_duration: 60
-    # build-○○ というタグを付けたときだけ自動でビルドする（ふつうの更新では動かない）
+    # testflight ブランチを更新したときだけ自動でビルドする（main のふつうの更新では動かない）
     triggering:
       events:
-        - tag
-      tag_patterns:
-        - pattern: 'build-*'
+        - push
+      branch_patterns:
+        - pattern: 'testflight'
           include: true
+          source: true
     integrations:
       # Codemagicに登録したApp Store Connect APIキーの名前
       app_store_connect: eishu_asc
