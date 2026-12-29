@@ -2016,7 +2016,7 @@ async function purgeOldTracks(keep){
   const ks=Object.keys(TRACKS).filter(k=>k.slice(0,10)<lim && !(keep||[]).includes(k) && TRACKS[k] && (TRACKS[k].archived||TRACKS[k].linked)).sort().slice(0,3);
   if(!ks.length) return 0;
   await trkRun('tracks','readwrite',st=>{ ks.forEach(k=>st.delete(k)); });
-  ks.forEach(k=>{ delete TRACKS[k]; trkSig.delete(k); });
+  ks.forEach(k=>{ delete TRACKS[k]; trkSig.delete(k); }); tsMark(ks,true);
   storeWarn('🧹 容量がいっぱいなので、古い確定済みの乗務記録（GPS）を自動で消した：'+ks.map(k=>k.slice(0,10)).join('、')+'\n営業データは消していない。');
   return ks.length; }
 async function trkWrite(store, fn, keep){     // 書き込み。容量いっぱいなら古い記録を消してやり直す
@@ -2034,10 +2034,11 @@ async function saveTracksNow(){               // false＝どこにも保存で�
     if(put.length||del.length){
       const sigs=put.map(d=>[d,sigOf(TRACKS[d])]);
       try{ await trkWrite('tracks',st=>{ put.forEach(d=>{ if(TRACKS[d]) st.put(TRACKS[d],d); }); del.forEach(d=>{ st.delete(d); }); }, put);
-        sigs.forEach(([d,s])=>trkSig.set(d,s)); del.forEach(d=>trkSig.delete(d)); }
+        sigs.forEach(([d,s])=>trkSig.set(d,s)); del.forEach(d=>trkSig.delete(d)); if(del.length) tsMark(del); }
       catch(e){ err=e; }
     }
     if(!err){ trkPend=null; localStorage.removeItem(LS_TRACK_PEND); trackSaveOk();
+      if(!tsBusy) tsSoon(); else tsAgain=true;
       if(trkClearLater!=null){ const t=trkClearLater; trkClearLater=null; if(!recOn) clearActive(t); }
       return true; }
   }
@@ -2173,6 +2174,57 @@ async function linkTracks(dates){
   finally{ linkBusy=false; if(linkAgain){ linkAgain=false; linkTracks(); } }
 }
 /* PCで営業データを入れた場合：確定待ちの記録があれば、アプリに戻ったときにクラウドの新しい日だけ受け取る */
+/* ---- 乗務記録（GPS）のクラウド同期。営業データの下の tracks に1記録1件で保存 ----
+   消すのは「この端末で消した」と分かっている記録だけ。端末側のデータが消えただけなら、クラウドから取り直す */
+const LS_TRKSYNC='taxi_tracks_sync';
+let tsBusy=false, tsAgain=false, tsT=null, tsLast=0, tsRuleNg=false;
+function tsState(){ const v=load(LS_TRKSYNC,null); return v&&v.uid===_uid&&v.sig&&Array.isArray(v.del)? v : {uid:_uid,last:0,sig:{},del:v&&!v.uid&&Array.isArray(v.del)?v.del:[]}; }
+function tsSave(v){ return lsSet(LS_TRKSYNC,JSON.stringify(v)); }
+function tsMark(ks, purge){                   // ks＝この端末から無くなった記録。purge＝容量のために端末からだけ消した（クラウドには残す）
+  const v=load(LS_TRKSYNC,null); if(!v||!v.sig) return;
+  ks.forEach(k=>{ if(purge){ if(v.sig[k]) v.sig[k]='-'; } else if(v.sig[k] && !v.del.includes(k)) v.del.push(k); }); tsSave(v); }
+/* 点の並びを差分にして文字に詰める（1点あたり約9文字。時刻・位置は変わらない） */
+function encPts(pts){ let o='',a=[0,0,0]; const w=n=>{ n=n<0?-n*2-1:n*2; while(n>=32){ o+=String.fromCharCode(63+32+n%32); n=Math.floor(n/32); } o+=String.fromCharCode(63+n); };
+  pts.forEach(p=>{ const c=[p.t,Math.round(p.lat*1e5),Math.round(p.lng*1e5)]; c.forEach((x,i)=>{ w(x-a[i]); a[i]=x; }); w((p.acc||0)*2+(p.b?1:0)); }); return o; }
+function decPts(s){ const out=[],a=[0,0,0]; let i=0; const r=()=>{ let n=0,m=1,c; do{ c=s.charCodeAt(i++)-63; n+=(c&31)*m; m*=32; }while(c>=32 && i<=s.length); return n%2? -(n+1)/2 : n/2; };
+  while(i<s.length){ for(let k=0;k<3;k++) a[k]+=r(); const f=r(), p={t:a[0],lat:a[1]/1e5,lng:a[2]/1e5,acc:f>>1}; if(f&1) p.b=1; out.push(p); } return out; }
+function tsSoon(ms){ clearTimeout(tsT); tsT=setTimeout(()=>{ tsT=null; syncTracks(); }, ms==null?1500:ms); }
+async function syncTracks(){
+  if(!_fs||!_uid||!_cloudRead||!trkLoaded||tsRuleNg) return; if(tsBusy){ tsAgain=true; return; }
+  tsBusy=true; tsLast=Date.now(); const uid=_uid, col=_fs.collection(CLOUD_COLLECTION).doc(uid).collection('tracks');
+  try{
+    let v=tsState(); if(Object.keys(v.sig).some(k=>v.sig[k]!=='-' && !TRACKS[k] && !v.del.includes(k))) v.last=0;   // 端末の記録が消えていたら全部取り直す
+    // 1. 受け取る（前回より後に変わったものだけ）
+    const q=await withLimit(30000,(ok,ng)=>(v.last? col.where('upd','>',firebase.firestore.Timestamp.fromMillis(v.last-300000)) : col).get({source:'server'}).then(ok,ng));
+    if(uid!==_uid) return; v=tsState(); let got=0, last=v.last; const gone=new Set();
+    q.forEach(d=>{ const k=d.id, c=d.data(); if(c.upd&&c.upd.toMillis) last=Math.max(last,c.upd.toMillis());
+      const mine=TRACKS[k]&&shiftObj(k), changed=mine && sigOf(mine)!==v.sig[k];
+      if(c.del){ gone.add(k); if(mine && !changed && v.sig[k]){ delete TRACKS[k]; got++; } if(!changed){ delete v.sig[k]; v.del=v.del.filter(x=>x!==k); } return; }
+      if(v.del.includes(k)) return;                                   // この端末で消した（あとで送る）
+      let o; try{ o=Object.assign(JSON.parse(c.m||'{}'),{points:decPts(c.p)}); }catch(e){ console.warn('track',k,e); return; }
+      if(!o.points.length) return; const sg=sigOf(o);
+      if(!mine && v.sig[k]==='-') return;                             // 容量のために端末から消した記録
+      if(mine && (v.sig[k]===sg || sigOf(mine)===sg)){ v.sig[k]=sg; return; }
+      if(changed){ if(sameStart(mine,o)){ if((mine.rev||0)>(o.rev||0) || ((mine.rev||0)===(o.rev||0) && mine.points.length>=o.points.length)){ v.sig[k]=sg; return; } }
+        else TRACKS[newShiftKey(k.slice(0,10),2)]=mine; }             // 別の乗務なら両方残す
+      TRACKS[k]=o; v.sig[k]=sg; got++; });
+    v.last=last;
+    if(got){ if(await saveTracks()===false) return; }                 // 端末に保存できてから「受け取り済み」にする
+    const w=tsState(); v.del=[...new Set(v.del.concat(w.del.filter(k=>!gone.has(k))))].filter(k=>!TRACKS[k]); if(uid!==_uid||!tsSave(v)) return;
+    if(got){ renderShiftList(); if(curTab==='data') renderDataTab(); else if(curTab==='map') renderMap(); }
+    // 2. 送る
+    const send=(k,b)=>withLimit(60000,(ok,ng)=>col.doc(k).set(Object.assign(b,{upd:firebase.firestore.FieldValue.serverTimestamp()})).then(ok,ng));
+    const done=(k,sg)=>{ const x=tsState(); if(sg){ x.sig[k]=sg; if(!TRACKS[k]) x.del.push(k); } else { delete x.sig[k]; x.del=x.del.filter(y=>y!==k); } tsSave(x); };
+    for(const k of Object.keys(TRACKS)){ const o=shiftObj(k); if(!o||!o.points||o.points.length<2) continue; const sg=sigOf(o); if(tsState().sig[k]===sg) continue;
+      const m=Object.assign({},o); delete m.points; const enc=encPts(o.points); if(enc.length>950000){ console.warn('記録が大きすぎて同期できない',k); continue; }
+      await send(k,{p:enc, m:JSON.stringify(m), n:o.points.length}); if(uid!==_uid) return; done(k,sg); }
+    for(const k of tsState().del){ if(TRACKS[k]) continue; await send(k,{del:true}); if(uid!==_uid) return; done(k); }
+    if(got) linkTracks();
+  }catch(e){ console.warn('track sync',e);
+    if(e&&e.code==='permission-denied'){ tsRuleNg=true; storeWarn('⚠ 乗務記録（GPS）をクラウドに保存する許可がまだない。Firebaseのルールの設定が必要。\n記録はこの端末に保存できている。営業データの同期もそのまま。',e); }
+    else if(!tsT) tsSoon(60000); }
+  finally{ tsBusy=false; if(tsAgain){ tsAgain=false; tsSoon(); } }
+}
 let pullT=0;
 async function pullNewDays(){
   if(recOn||!_fs||!_uid||!_cloudRead||Date.now()-pullT<30000) return;
@@ -2195,7 +2247,7 @@ function showLocInfo(next){
     <ul><li>ナビや配車アプリを使っている間や、画面が消えている間も記録します。</li>
     <li>そのため、位置情報を「常に」使う許可をお願いすることがあります。</li>
     <li>「乗務終了」を押すと記録は止まります。乗務中以外にルートを記録することはありません。</li>
-    <li>ルートはこの端末の中だけに保存し、外部には送信しません。</li></ul>
+    <li>ルートはこの端末に保存します。ログインしている場合は、他の端末でも見られるように、あなたのアカウントのクラウドにも保存します。</li></ul>
     <p>記録したルートは、営業データと合わせて地図で振り返るために使います。</p>
     <button class="wide main" id="locNext">次へ</button>`);
   e.querySelector('#locNext').onclick=()=>{ try{ localStorage.setItem(LS_LOCINFO,'1'); }catch(_){} closeSheet(); next(); };
@@ -2299,6 +2351,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden' && recOn){ persistActive(); recLastSave=Date.now(); }
   if(document.visibilityState==='visible' && trkRetryT){ clearTimeout(trkRetryT); trkRetryT=null; trkLoaded? saveTracks() : loadTracks(); }
   if(document.visibilityState==='visible' && !recOn) pullNewDays();
+  if(document.visibilityState==='visible' && Date.now()-tsLast>30000) tsSoon(500);
   if(document.visibilityState==='visible' && recOn){
     acquireWake();                                   // 画面復帰でロック取り直し
     updateRecLine();
@@ -2724,6 +2777,7 @@ function openRide(date, idx){
     const miss=[!dt&&'出庫日',!on&&'乗車時刻',!off&&'降車時刻',!from&&'乗車地',!to&&'降車地',fare===''&&'料金'].filter(Boolean);
     if(miss.length){ msg(miss.join('・')+'を入れてください',true); return; }
     if(+fare<0){ msg('料金は0以上で入れてください',true); return; }
+    if(!edit) dropSample();                                                              // サンプルの日と同じ日付でも混ぜない
     const day=ensureDay(dt); day.rides=day.rides||[]; if(!edit) autoStart(day);
     const o=edit? r : {}; Object.assign(o,{type:q('#rType').value, on, off, from, to, pay:q('#rPay').value.trim(), fare:+fare});
     [['from','fromLat','fromLng'],['to','toLat','toLng']].forEach(([f,la,ln])=>{ const i=ai(f);     // 座標が未確定なら、あとで住所から自動取得
@@ -2785,7 +2839,7 @@ async function addEigyo(date){
   }
   const fc=await coordOf(fromI); if(fc==='NF'){ alert('乗車地の住所が見つからない：'+from); return; }
   const tc=await coordOf(toI);   if(tc==='NF'){ alert('降車地の住所が見つからない：'+to); return; }
-  const day=ensureDay(date); day.rides=day.rides||[]; autoStart(day);
+  dropSample(); const day=ensureDay(date); day.rides=day.rides||[]; autoStart(day);
   const ride={ type:box.querySelector('.etype').value, on:getHmSel('eon_'+date), off:getHmSel('eoff_'+date),
     from, to, pay:box.querySelector('.epay').value.trim(), fare:+box.querySelector('.efare').value||0 };
   if(fc){ ride.fromLat=fc[0]; ride.fromLng=fc[1]; if(from) GEO[from]=[fc[1],fc[0]]; }
@@ -3034,7 +3088,7 @@ async function initCloud(){
     auth.getRedirectResult().catch(()=>{});   // リダイレクトから戻ったとき用
     auth.onAuthStateChanged(async u=>{
       if(u){ badge.textContent='☁ 同期ON'; badge.title=(u.email||'')+' / タップでアカウント'; await cloudLoad(u.uid); }
-      else { badge.textContent='🔑 ログイン'; badge.title='タップでログイン'; }
+      else { _uid=null; _cloudRead=false; badge.textContent='🔑 ログイン'; badge.title='タップでログイン'; }
     });
   }catch(e){ console.warn('cloud init failed', e); badge.textContent='同期: 接続失敗'; }
 }
@@ -3063,7 +3117,7 @@ function openAccount(auth){
   const u=auth.currentUser, pv=PRIVACY_URL? `<p style="margin-top:14px"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">プライバシーポリシー</a></p>`:'';
   const e=openSheet(u? `<h2>アカウント</h2><p>${escH(u.email||'ログイン中')}</p><p>営業データはクラウドに同期されています。</p>
       <button class="wide" id="acOut">ログアウト</button><button class="wide danger" id="acDel">アカウントを削除</button><button class="wide" id="acX">閉じる</button>${pv}`
-    : `<h2>ログイン</h2><p>ログインすると、営業データがクラウドに保存され、他の端末でも見られます。ログインしなくても使えます。</p>
+    : `<h2>ログイン</h2><p>ログインすると、営業データとGPS記録がクラウドに保存され、他の端末でも見られます。ログインしなくても使えます。</p>
       ${isApp()? '<button class="wide apple" id="acApple">&#xF8FF; Appleでサインイン</button>':''}<button class="wide google" id="acGoogle">Googleでログイン</button><button class="wide" id="acX">閉じる</button>${pv}`);
   const on=(id,f)=>{ const b=e.querySelector(id); if(b) b.onclick=f; };
   on('#acX',closeSheet); on('#acApple',()=>doLogin(auth,'apple.com')); on('#acGoogle',()=>doLogin(auth,'google.com'));
@@ -3072,7 +3126,7 @@ function openAccount(auth){
 }
 function confirmDelete(auth){
   const e=openSheet(`<h2>アカウントを削除しますか？</h2>
-    <ul><li>アカウントと、クラウドに保存した営業データ・イベント・設定をすべて削除します。元に戻せません。</li>
+    <ul><li>アカウントと、クラウドに保存した営業データ・GPS記録・イベント・設定をすべて削除します。元に戻せません。</li>
     <li>この端末の中にあるデータ（営業データ・GPS記録）は残ります。消すにはアプリを削除してください。</li>
     <li>本人確認のため、もう一度ログイン画面が出ます。</li></ul>
     <button class="wide danger" id="delGo">削除する</button><button class="wide" id="delX">やめる</button>`);
@@ -3085,7 +3139,9 @@ async function deleteAccount(auth){
     if(isApp()){ const n=await nativeCred(kind); code=n.code; await u.reauthenticateWithCredential(n.cred); }   // 別のアカウントを選ぶとここで止まる
     else await u.reauthenticateWithPopup(kind==='apple.com'? new firebase.auth.OAuthProvider(kind) : new firebase.auth.GoogleAuthProvider());
     syncBadge('削除中…'); clearTimeout(_pushT); _uid=null; _cloudRead=false;      // 削除中に書き戻さない
-    await _fs.collection(CLOUD_COLLECTION).doc(uid).delete(); stage=1;
+    const ref=_fs.collection(CLOUD_COLLECTION).doc(uid), ts=await ref.collection('tracks').get({source:'server'}), del=[]; ts.forEach(d=>del.push(d.id));
+    for(const id of del) await ref.collection('tracks').doc(id).delete();
+    await ref.delete(); stage=1;
     let revoked=true;
     if(kind==='apple.com') revoked=await revokeApple(u, code);
     await u.delete(); syncBadge('🔑 ログイン');
@@ -3102,7 +3158,7 @@ async function revokeApple(u, code){
       body:JSON.stringify({providerId:'apple.com', tokenType:'3', token:code, idToken:await u.getIdToken()})});
     if(!r.ok) console.warn('revoke', r.status, await r.text()); return r.ok;
   }catch(e){ console.warn('revoke',e); return false; } }
-async function cloudLoad(uid){ _uid=uid;
+async function cloudLoad(uid){ _uid=uid; tsRuleNg=false;
   try{ const doc=await _fs.collection(CLOUD_COLLECTION).doc(uid).get();
     const d=doc.exists? doc.data():null;
     // 中身が空のクラウドでこの端末のデータを消さない。日・イベントは両方を残す形で合流させる
@@ -3126,7 +3182,7 @@ async function cloudLoad(uid){ _uid=uid;
       pushCloud();   // クラウドがまだ空なら、この端末のデータを初期反映
     }
   }catch(e){ console.warn('cloudLoad', e); syncBadge('⚠ 読み込み失敗'); }
-  finally{ _cloudRead=true; }
+  finally{ _cloudRead=true; tsSoon(300); }
 }
 /* 主(クラウド)を優先しつつ、片方にしか無いものは捨てない */
 function mergeByKey(primary, extra, keyOf){
