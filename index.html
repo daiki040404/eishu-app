@@ -147,6 +147,9 @@ tr:hover td{background:var(--surface2)}
 #routeBar button{font-size:12px; padding:5px 9px}
 .rt-lab{position:absolute; transform:translate(-50%,-50%); white-space:nowrap; font-size:11px; font-weight:700; line-height:1; padding:3px 6px; border-radius:10px; background:#fff; color:#111; border:1.5px solid #111}
 .rt-lab.s{background:#1565c0; color:#fff; border-color:#fff} .rt-lab.up{margin-top:-24px} .rt-lab.g{background:#c62828; color:#fff; border-color:#fff} .rt-lab.p{background:#ffd54f} .rt-lab.hw{background:#00a651; color:#fff; border-color:#fff} .rt-lab.kk{background:#8e44ad; color:#fff; border-color:#fff}
+#lineBar{position:absolute; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom, 0px)); z-index:1200; background:rgba(20,20,20,.95); color:#fff; border-radius:12px; padding:9px 10px}
+#lineBar .rb{display:flex; align-items:center; gap:8px; font-size:13px} #lineBar .lb{flex-wrap:wrap; gap:6px; margin-top:7px} #lineBar .icon-btn{color:#fff; background:#333; border-color:#555; padding:8px 10px; font-size:13px} #lineBar .icon-btn:disabled{opacity:.4} #lineBar #lbS{background:#1f6fd0; border-color:#1f6fd0; flex:1; font-weight:700} #lineBar .on{background:#00a651}
+.le-h{width:16px; height:16px; margin:9px; border-radius:50%; background:#fff; border:3px solid #e53935; box-sizing:border-box; box-shadow:0 1px 4px rgba(0,0,0,.5)} .le-h.end{background:#e53935; border-color:#fff} .le-h.sel{width:24px; height:24px; margin:5px; background:#ffd600}
 #rtNow{position:absolute; top:10px; left:54px; right:10px; z-index:1150; pointer-events:none; text-align:center}
 #rtNow span{display:inline-block; background:rgba(20,20,20,.92); color:#fff; border-radius:10px; padding:8px 12px; font-size:14px; line-height:1.4; border-left:6px solid #888; text-align:left; box-shadow:0 2px 10px rgba(0,0,0,.4)}
 #map.fs #rtNow{top:calc(10px + env(safe-area-inset-top, 0px))}
@@ -264,7 +267,13 @@ header #shiftBtn.active{background:#c62828; border-color:#c62828; color:#fff}
 #sheet .hwr select{display:block; width:100%; min-height:42px; font-size:16px; margin-top:3px}
 #sheet .hwf{display:grid; grid-template-columns:1fr 118px; gap:0 8px} #sheet .hwf>*{min-width:0}
 #sheet .hwc{display:flex; flex-wrap:wrap; gap:6px; margin:-2px 0 10px} #sheet .hwc:empty{display:none} #sheet .hwc button{padding:8px 11px; font-size:14px}
+#sheet .two{display:grid; grid-template-columns:1fr 1fr; gap:0 10px} #sheet .two>*{min-width:0}
+#sheet .f select{display:block; width:100%; min-height:42px; font-size:16px; margin-top:3px}
+#sheet .adr{display:flex; gap:6px; margin-top:3px} #sheet .adr input{margin:0; flex:1} #sheet .adr button{white-space:nowrap}
+#sheet .dr{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid var(--grid); font-size:14px}
 #sheet .msg{font-size:13px; min-height:20px; color:var(--s8)}
+.pick-modal{z-index:10000 !important}
+.ac-list:empty{display:none}
 </style>
 <script src="native-bridge.js"></script>
 </head>
@@ -663,7 +672,7 @@ function catOptions(sel){
 
 /* 空転判定: 同時刻または1分で終わってる=実際は乗せてない */
 function durMin(r){ let a=toMin(r.on),b=toMin(r.off); if(a==null||b==null) return null; if(b<a)b+=1440; return b-a; }
-function isKuten(r){ const d=durMin(r); return d!=null && d<=1; }
+function isKuten(r){ if(r.kuten!=null) return !!r.kuten; const d=durMin(r); return d!=null && d<=1; }
 
 /* rideの実車分をシフト時刻ごとに配分。戻り: {hour:minutes} */
 function jitsuByHour(r){
@@ -1147,6 +1156,7 @@ function refreshCatFilter(){
 }
 const bgRenderMap=()=>{ if(!routePlay) renderMap(); };      // 裏の処理からの描き直し。再生中はじゃましない
 function renderMap(){
+  if(lineEd){ if(mapMode==='day' && !viewKey && state.dates.size===1 && state.dates.has(lineEd.date)) return; stopLineEdit(); }      // 線を直している間は描き直さない
   updateCond();
   initMap(); if(!map) return; layerGroup.clearLayers();
   document.getElementById('mapDayKpi').style.display='none';
@@ -1262,7 +1272,7 @@ function renderDayMode(){
       ['客単価', fmtYen(m.tanka)]
     ].map(([l,v])=>`<div class="kpi"><div class="lab">${l}</div><div class="val" style="font-size:18px">${v}</div></div>`).join('');
   }
-  if(fo!=null){ legend.innerHTML=focusHTML(date,M,fo,rides[fo],routeDrawn); const b=document.getElementById('foAll'); b.onclick=()=>focusOn(date,null); document.getElementById('foHw').onclick=()=>openMarks(date,fo);
+  if(fo!=null){ legend.innerHTML=focusHTML(date,M,fo,rides[fo],routeDrawn); const b=document.getElementById('foAll'); b.onclick=()=>focusOn(date,null); document.getElementById('foHw').onclick=()=>openMarks(date,fo); document.getElementById('foEd').onclick=()=>{ const d=DB.find(x=>x.date===date), f=rides[fo], i=d?d.rides.findIndex(x=>x===f||(x.on===f.on&&x.off===f.off&&x.from===f.from&&x.to===f.to&&x.fare===f.fare)):-1; if(i>=0) openRide(date,i); };
     [['foPrev',-1],['foNext',1]].forEach(([k,d])=>{ const e=document.getElementById(k); e.disabled=!rides[fo+d]; e.onclick=()=>focusOn(date,fo+d); }); }
   else if(routeDrawn){
     legend.innerHTML='<b>営業ルート</b>'+multiNote+routeLegendHTML(M);
@@ -1315,7 +1325,7 @@ function dayModel(date, track){
   let rest=iv('kyukei'), kaiso=iv('kaiso');
   if(!day.marks){                                                  // 手で直していない日は、アプリの「休憩」「回送」ボタンと、記録を止めていた間から
     (track&&track.st||[]).forEach(x=>{ if(x.s&&x.e&&x.e-x.s>=60000) (x.k==='rest'?rest:kaiso).push({k:x.k==='rest'?'kyukei':'kaiso',s:x.s,e:x.e}); });
-    P.forEach((p,i)=>{ if(!p.b||!i) return; const s=P[i-1].t, e=p.t; if(e-s<600000) return; const hit=x=>x.s!=null&&x.s<e&&(x.e||x.s)>s; if(!rest.concat(kaiso).some(hit) && !R.some(x=>x.s!=null&&x.s>s&&x.s<e)) rest.push({k:'kyukei',s,e,auto:true}); }); }
+    P.forEach((p,i)=>{ if(!p.b||!i||p.x) return; const s=P[i-1].t, e=p.t; if(e-s<600000) return; const hit=x=>x.s!=null&&x.s<e&&(x.e||x.s)>s; if(!rest.concat(kaiso).some(hit) && !R.some(x=>x.s!=null&&x.s>s&&x.s<e)) rest.push({k:'kyukei',s,e,auto:true}); }); }
   let kiko=null; const last=R.filter(x=>x.s!=null).slice(-1)[0];
   if(P.length&&last&&last.e!=null&&R.every(x=>x.s!=null)){ const ke=toEp(day,day.kiko), end=ke!=null&&ke>last.e?Math.min(ke,T1):T1, set=toEp(day,day.kikoS), lk=kaiso.filter(x=>x.s>=last.e-120000).sort((a,b)=>b.e-a.e)[0];
     const s=set!=null?set : lk&&lk.e>=end-900000? lk.s : last.e, i0=idxAt(P,s), i1=idxAt(P,end); if(end-s>=180000 && s>=T0 && trackKm(P.slice(i0,i1+1))>=.5){ kiko={k:'kiko',s,e:end}; kaiso=kaiso.filter(x=>!(x.s>=s-60000)); } }
@@ -1381,6 +1391,153 @@ function openMarks(date, ride){
       day.run=run; day.marks=1; if(q('mkS').value) day.kikoS=q('mkS').value; else delete day.kikoS; if(q('mkE').value!==kE0) day.kiko=q('mkE').value; }
     day.hw=other.concat(hw).map(x=>({r:x.r||'',s:x.s||'',e:x.e||'',in:x.in,out:x.out}));
     save(); closeSheet(); renderCurrent(); }; }
+/* ---------- 1日・1乗車の編集（JSONを使わない） ---------- */
+function hm5(t){ if(!hhmmOK(t)) return ''; const m=toMin(t); return pad2(Math.floor(m/60)%24)+':'+pad2(m%60); }
+function sortRides(day){ const k=r=>{ const m=hhmmOK(r.on)?shiftMin(toMin(r.on)):null; return m==null?9999:m; }; day.rides.sort((a,b)=>k(a)-k(b)); }
+/* 合計が空の日だけ、乗車から営収と乗車数を合計する（日報の数字は変えない） */
+function autoTotal(day){ if(!day.auto) return; day.uriage=(day.rides||[]).reduce((t,r)=>t+(+r.fare||0),0); day.kaisu=(day.rides||[]).length; }
+function wireAddr(inp){ let timer=null; const list=()=>inp.parentNode.querySelector('.ac-list');
+  inp.oninput=()=>{ inp.dataset.lat=''; inp.dataset.lng=''; clearTimeout(timer); const q=inp.value.trim(); if(q.length<2){ list().innerHTML=''; return; }
+    timer=setTimeout(async()=>{ const c=await gsiSearch(q); if(inp.value.trim()!==q||!list()) return; list().innerHTML=c.slice(0,6).map(x=>`<div class="ac-item" data-lat="${x.lat}" data-lng="${x.lng}">${esc(x.title)}</div>`).join('');
+      list().querySelectorAll('.ac-item').forEach(it=>it.onclick=()=>{ inp.value=it.textContent; inp.dataset.lat=it.dataset.lat; inp.dataset.lng=it.dataset.lng; list().innerHTML=''; }); },300); };
+  inp.onblur=()=>setTimeout(()=>{ const l=list(); if(l) l.innerHTML=''; },250); }
+const afterEdit=()=>{ save(); saveGeo(); refreshDateSelector(); if(curTab==='data') renderDataTab(); renderCurrent(); };
+function openDayEdit(date){
+  const day=DB.find(x=>x.date===date); if(!day){ alert('この日の営業データがまだ無い'); return; } const hasT=!!dayTrack(date);
+  const F=[['shukko','営業開始（出庫）','time',hm5(day.shukko)],['kiko','営業終了（帰庫）','time',hm5(day.kiko)],['uriage','営収（円）','number',day.uriage],['kaisu','乗車数','number',day.kaisu],['handle','ハンドル時間','time',hm5(day.handle)],['soukou','走行（km）','number',day.soukou],['jissha','実車（km）','number',day.jissha]];
+  const e=openSheet(`<h2>${date.slice(5).replace('-','/')}(${wdayOf(date)}) を編集</h2><div class="two">${F.map(([k,l,t,v])=>`<label class="f">${l}<input type="${t}" class="dF" data-k="${k}" ${t==='number'?'inputmode="numeric"':''} value="${esc(v==null?'':v)}"></label>`).join('')}
+      <label class="f">天候<select id="dW"><option value="">未設定</option>${['晴れ','曇り','雨','雪'].map(w=>`<option ${day.weather===w?'selected':''}>${w}</option>`).join('')}</select></label></div>
+    <label class="f">営業メモ<textarea id="dN">${esc(day.note)}</textarea></label><button class="wide main" id="dSave">保存</button>
+    <h3>乗車（実車の時間・場所・料金）</h3>${(day.rides||[]).map((r,i)=>`<div class="dr"><div>${esc(hm5(r.on)||'時刻なし')}〜${hm5(r.off)||'？'}${isKuten(r)?' <span class="pill">空転</span>':''} <b>${fmtYen(+r.fare||0)}</b><div class="small muted">${esc(shortAddr(r.from))} → ${esc(shortAddr(r.to))}</div></div><button class="icon-btn dE" data-i="${i}">編集</button></div>`).join('')}
+    <button class="icon-btn" id="dAdd" style="margin-top:8px">＋ 乗車を追加</button>
+    <h3>休憩・回送など</h3><button class="wide" id="dM">休憩・回送・帰庫・高速の時間</button>${hasT?'<button class="wide" id="dL">GPSの線を直す</button>':''}<button class="wide" id="dC">この日の流れをコピー</button><button class="wide" id="dX">閉じる</button>`), q=i=>e.querySelector('#'+i);
+  const was=F.map(f=>String(f[3]==null?'':f[3])), read=()=>{ let n=0; e.querySelectorAll('.dF').forEach((x,i)=>{ if(x.value===was[i]) return; n++; const k=x.dataset.k; if(k==='uriage'||k==='kaisu') delete day.auto; day[k]=x.type==='number'?(+x.value||0):x.value; });
+    const w=q('dW').value, t=q('dN').value.trim(); if(w!==(day.weather||'')){ day.weather=w; n++; } if(t!==(day.note||'')){ day.note=t; n++; } if(n) afterEdit(); };
+  q('dSave').onclick=()=>{ read(); closeSheet(); }; q('dX').onclick=closeSheet; q('dC').onclick=()=>{ read(); openDayCopy(date); };                          // 他の画面へ移るときも、直した分は保存してから
+  q('dAdd').onclick=()=>{ read(); openRide(date,null,true); }; e.querySelectorAll('.dE').forEach(b=>b.onclick=()=>{ read(); openRide(date,+b.dataset.i,true); });
+  q('dM').onclick=()=>{ read(); openMarks(date); }; if(hasT) q('dL').onclick=()=>{ read(); openLineEdit(date); };
+}
+function openRide(date, idx, back){
+  const day=DB.find(d=>d.date===date), edit=idx!=null, r=edit&&day?day.rides[idx]:{}; if(!day||!r) return;
+  let est=null; if(edit&&!hhmmOK(r.off)&&hhmmOK(r.on)){ const M=dayModel(date,dayTrack(date)), x=M.R.find(y=>y.r.on===r.on&&y.r.from===r.from); if(x&&x.est) est=tHM(x.e); }
+  const adr=(f,l,v,a,o)=>`<div class="f">${l}<div class="adr eig-ac"><input type="text" class="eaddr" data-f="${f}" aria-label="${l}" autocomplete="off" value="${esc(v)}" data-lat="${a==null?'':a}" data-lng="${o==null?'':o}"><button type="button" class="icon-btn rmap" data-f="${f}">地図</button><div class="ac-list"></div></div></div>`;
+  const e=openSheet(`<h2>${edit?'乗車を編集':'乗車を追加'}</h2><div class="two"><label class="f">乗車時刻<input type="time" id="rOn" value="${hm5(r.on)}"></label><label class="f">降車時刻<input type="time" id="rOff" value="${hm5(r.off)}"></label></div>
+    ${est?`<p class="small">降車時刻は日報にありません。GPSからの推定は ${est} です。 <button class="icon-btn" id="rEst">この時刻を使う</button></p>`:''}
+    ${adr('from','乗車地',r.from,r.fromLat,r.fromLng)}${adr('to','降車地',r.to,r.toLat,r.toLng)}
+    <div class="two"><label class="f">料金（円）<input type="number" id="rFare" inputmode="numeric" min="0" value="${r.fare==null?'':esc(r.fare)}"></label><label class="f">種別<select id="rType">${['アプリ','無線','流し'].map(t=>`<option ${t===(r.type||'アプリ')?'selected':''}>${t}</option>`).join('')}</select></label></div>
+    <label class="f">支払（任意）<input type="text" id="rPay" value="${esc(r.pay)}"></label><label class="f">メモ（任意）<input type="text" id="rMemo" value="${esc(r.memo)}"></label>
+    <label class="tr" style="font-size:14px"><input type="checkbox" id="rKu" style="min-height:0;width:20px;height:20px" ${edit&&isKuten(r)?'checked':''}> 空転（乗せていない）</label>
+    <div class="msg" id="rMsg" role="status"></div><button class="wide main" id="rSave">保存</button>${edit?'<button class="wide danger" id="rDel">この乗車を削除</button>':''}<button class="wide" id="rX">${back?'戻る':'閉じる'}</button>`);
+  const q=i=>e.querySelector('#'+i), ai=f=>e.querySelector(`.eaddr[data-f="${f}"]`), end=()=>{ closeSheet(); if(back) openDayEdit(date); }, ku0=edit&&isKuten(r);
+  e.querySelectorAll('.eaddr').forEach(wireAddr); e.querySelectorAll('.rmap').forEach(b=>b.onclick=()=>openPickMap('',b.dataset.f,ai(b.dataset.f))); if(est) q('rEst').onclick=()=>{ q('rOff').value=est; };
+  q('rX').onclick=end; if(edit) q('rDel').onclick=()=>{ if(!confirm('この乗車を削除する？')) return; day.rides=day.rides.filter(x=>x!==r); autoTotal(day); focusRide=null; afterEdit(); end(); };
+  q('rSave').onclick=()=>{ const on=q('rOn').value, off=q('rOff').value, from=ai('from').value.trim(), to=ai('to').value.trim(), ku=q('rKu').checked;
+    const miss=[!on&&!ku&&!(edit&&!hhmmOK(r.on))&&'乗車時刻',!from&&!ku&&'乗車地',q('rFare').value===''&&'料金'].filter(Boolean); if(miss.length){ q('rMsg').textContent=miss.join('・')+'を入れてください'; return; }
+    const was=r.on, o=edit?r:{}; if(!edit&&!(+day.uriage)&&!(+day.kaisu)) day.auto=true;
+    if(on||!edit||hhmmOK(r.on)) o.on=on; if(off||!edit||hhmmOK(r.off)) o.off=off;                     // 日報の元の文字は、直していなければ残す
+    Object.assign(o,{from,to,fare:+q('rFare').value||0,type:q('rType').value,pay:q('rPay').value.trim(),memo:q('rMemo').value.trim()});
+    [['from','fromLat','fromLng'],['to','toLat','toLng']].forEach(([f,a,b])=>{ const i=ai(f); if(i.dataset.lat){ o[a]=+i.dataset.lat; o[b]=+i.dataset.lng; } else { delete o[a]; delete o[b]; } });
+    delete o.kuten; if(ku!==isKuten(o)) o.kuten=ku;
+    if(!edit){ day.rides=day.rides||[]; day.rides.push(o); } else if(was!==o.on) (day.hw||[]).forEach(h=>{ if(h.r===was) h.r=o.on; });
+    sortRides(day); autoTotal(day); focusRide=null; afterEdit(); geocodeAll(false); end(); };
+}
+
+/* ---------- 1日の流れを文章でコピー・共有 ---------- */
+const areaOf=(a,full)=>{ let x=shortAddr(a||''); if(full) return x||'場所なし'; const m=x.normalize('NFKC').match(/^(.*?\d+丁目)/); return (m?m[1]:x.replace(/[-−‐ー]?[0-9０-９][0-9０-９\-−‐ー番地号の]*$/,''))||'場所なし'; };
+/* 経路をGoogleマップで開けるリンク。番地を出さない設定のときは、乗降地の位置も100mほどぼかす */
+function routeLink(P,full){ if(P.length<3) return ''; const v=simplifyPts(P.map(p=>({lat:p.lat,lng:p.lng,t:p.t})),9), n=v.length-1;
+  return 'https://www.google.com/maps/dir/'+v.map((p,i)=>{ const d=!full&&(i===0||i===n)?3:5; return p.lat.toFixed(d)+','+p.lng.toFixed(d); }).join('/'); }
+function dayText(date,o){
+  const M=dayModel(date,dayTrack(date)), day=M.day, L=[], rows=[], ku=(day.rides||[]).filter(isKuten), yen=v=>o.fare?'・'+fmtYen(+v||0):'', cut=(a,b)=>M.P.length&&a!=null&&b!=null?M.P.slice(idxAt(M.P,a),idxAt(M.P,b)+1):[];
+  const shown=(M.day.rides||[]).filter(r=>!isKuten(r)), R=shown.map((r,i)=>({n:i+1,r,x:M.R.find(y=>y.r.on===r.on&&y.r.from===r.from&&y.r.to===r.to)}));
+  L.push(`■ ${date.slice(5).replace('-','/')}(${wdayOf(date)}) の営業${day.weather?' '+day.weather:''}`);
+  if(hhmmOK(day.shukko)||hhmmOK(day.kiko)) L.push(`${hm5(day.shukko)||'？'} 出庫 〜 ${hm5(day.kiko)||'？'} 帰庫`);
+  const a=[]; if(o.fare&&+day.uriage) a.push('営収 '+fmtYen(+day.uriage)); a.push((+day.kaisu||(day.rides||[]).length)+'回'+(ku.length?`（うち空転${ku.length}回）`:'')); if(+day.jissha&&+day.soukou) a.push(`実車${day.jissha}km / 走行${day.soukou}km（${Math.round(day.jissha/day.soukou*100)}%）`); L.push(a.join('・')); if(day.note) L.push('メモ：'+day.note);
+  R.forEach(({n,r,x})=>{ const s=x?x.s:toEp(day,r.on), e=x?x.e:toEp(day,r.off), p=cut(s,e), km=p.length>2?trackKm(p):0, t=[`${hm5(r.on)||'？'}〜${hhmmOK(r.off)?hm5(r.off):e!=null?'推定'+tHM(e):'？'} 【${n}】${areaOf(r.from,o.full)} → ${areaOf(r.to,o.full)}（${r.type||'乗車'}${yen(r.fare)}${km>=.1?'・'+km.toFixed(1)+'km':''}${s!=null&&e!=null&&e>s?'・'+durTxt(e-s):''}）`];
+    (x?x.hw:[]).forEach(h=>t.push(`　高速：${h.in||'？'} → ${h.out||'？'}`)); if(r.memo&&!/^空転$/.test(r.memo)) t.push('　メモ：'+r.memo); if(o.route){ const u=routeLink(p,o.full); if(u) t.push('　経路：'+u); } rows.push({s,e,ride:true,t}); });
+  ku.forEach(r=>rows.push({s:toEp(day,r.on),e:toEp(day,r.on),t:[`${hm5(r.on)||'時刻なし'} 空転 ${areaOf(r.from,o.full)}（${r.type||'乗車'}${yen(r.fare)}）`]}));
+  M.rest.forEach(x=>rows.push({s:x.s,e:x.e,t:[`${tHM(x.s)}〜${tHM(x.e)} 休憩 ${durTxt(x.e-x.s)}`]})); M.kaiso.forEach(x=>rows.push({s:x.s,e:x.e,t:[`${tHM(x.s)}〜${tHM(x.e)} 回送 ${durTxt(x.e-x.s)}`]}));
+  if(M.kiko){ const p=cut(M.kiko.s,M.kiko.e), t=[`${tHM(M.kiko.s)}〜${tHM(M.kiko.e)} 帰庫ルート ${trackKm(p).toFixed(1)}km`]; if(o.route&&o.full){ const u=routeLink(p,true); if(u) t.push('　経路：'+u); } rows.push({s:M.kiko.s,e:M.kiko.e,t}); }
+  M.hw.filter(h=>h.i==null&&!M.R.some(x=>x.hw.includes(h))).forEach(h=>rows.push({s:h.s,e:h.e,t:[`${h.s!=null?tHM(h.s)+' ':''}高速：${h.in||'？'} → ${h.out||'？'}`]}));
+  rows.sort((p,q)=>(p.s==null?9e15:p.s)-(q.s==null?9e15:q.s)); L.push('','【流れ】'); let last=null;
+  rows.forEach(x=>{ if(last!=null&&x.s!=null&&x.s-last>=600000) L.push(`　（お客さんなし ${durTxt(x.s-last)}）`); L.push(...x.t); if(x.e!=null) last=Math.max(last||0,x.e); else if(x.s!=null) last=x.s; });
+  return L.join('\n'); }
+function openDayCopy(date){
+  if(!DB.some(x=>x.date===date)){ alert('この日の営業データがまだ無い'); return; } const o=Object.assign({fare:true,full:false,route:true},load('taxi_copy_opt',{})), hasT=!!dayTrack(date);
+  const e=openSheet(`<h2>${date.slice(5).replace('-','/')}(${wdayOf(date)}) をコピー</h2>${[['fare','料金を入れる'],['full','番地まで入れる'],['route','経路のリンク（Googleマップ）']].map(([k,l])=>`<label class="tr" style="font-size:14px"><input type="checkbox" class="cO" data-k="${k}" style="min-height:0;width:20px;height:20px" ${o[k]?'checked':''} ${k==='route'&&!hasT?'disabled':''}> ${l}</label>`).join('')}
+    <label class="f">コピーする内容（ここで直せます）<textarea id="cT" style="min-height:260px;font-size:13px"></textarea></label><div class="msg" id="cM" role="status" style="color:var(--ink2)"></div>
+    <button class="wide main" id="cC">コピー</button>${navigator.share?'<button class="wide" id="cS">共有（LINEなど）</button>':''}<button class="wide" id="cX">閉じる</button>`), q=i=>e.querySelector('#'+i), fill=()=>{ q('cT').value=dayText(date,o); };
+  fill(); e.querySelectorAll('.cO').forEach(b=>b.onchange=()=>{ o[b.dataset.k]=b.checked; try{ localStorage.setItem('taxi_copy_opt',JSON.stringify(o)); }catch(_){} fill(); }); q('cX').onclick=closeSheet;
+  q('cC').onclick=async()=>{ let ok=false; try{ await navigator.clipboard.writeText(q('cT').value); ok=true; }catch(_){ q('cT').focus(); q('cT').select(); try{ ok=document.execCommand('copy'); }catch(_){} } q('cM').textContent=ok?'コピーしました':'コピーできなかった。文章を長押しして、すべて選択してコピーしてください'; };
+  if(q('cS')) q('cS').onclick=()=>navigator.share({text:q('cT').value}).catch(()=>{}); }
+
+/* ---------- GPSの線を直す。元の点は消さず、直した区間だけを記録の ed に持つ（いつでも元に戻せる） ---------- */
+function edTimes(x){                                  // 時刻の無い点（自分で引いた点）に、前後の時刻から距離で割り振る
+  const m=x.pts.map(p=>Object.assign({},p)), n=m.length;
+  for(let i=0;i<n;i++){ if(m[i].t!=null) continue; let j=i; while(j+1<n&&m[j+1].t==null) j++; const t0=i?m[i-1].t:x.s, t1=j+1<n?m[j+1].t:x.e, a=i?i-1:i, b=j+1<n?j+1:j; let L=0; const c=[0]; for(let k=a+1;k<=b;k++){ L+=distM(m[k-1],m[k])||.01; c.push(L); }
+    for(let k=i;k<=j;k++) m[k].t=Math.round(t0+(t1-t0)*(L?c[k-a]/L:0)); i=j; }
+  return m; }
+function applyEdits(tr){ if(!tr||!tr.ed||!tr.ed.length) return tr; let P=tr.points;
+  tr.ed.slice().sort((a,b)=>a.s-b.s).forEach(x=>{ const a=P.filter(p=>p.t<x.s), b=P.filter(p=>p.t>x.e), m=edTimes(x); if(!m.length&&b.length) b[0]=Object.assign({},b[0],{b:1,x:1}); P=a.concat(m,b); });   // x:1＝線を消した切れ目
+  return Object.assign({},tr,{points:P,raw:tr.points}); }
+function simplifyPts(P,max){                          // つまんで動かせる数まで間引く
+  const K=111320, c=Math.cos((P[0]||{lat:35}).lat*Math.PI/180)*K; let tol=6, out=P;
+  const run=t=>{ const keep=new Uint8Array(P.length); let s=0; const rec=(a,b)=>{ const st=[[a,b]]; while(st.length){ const [i,j]=st.pop(); let m=0,k=-1; const dx=(P[j].lng-P[i].lng)*c, dy=(P[j].lat-P[i].lat)*K, l=Math.hypot(dx,dy); for(let q=i+1;q<j;q++){ const x=(P[q].lng-P[i].lng)*c, y=(P[q].lat-P[i].lat)*K, d=l<1?Math.hypot(x,y):Math.abs(x*dy-y*dx)/l; if(d>m){ m=d; k=q; } } if(m>t){ keep[k]=1; st.push([i,k],[k,j]); } } };
+    for(let i=1;i<=P.length;i++) if(i===P.length||P[i].b){ keep[s]=keep[i-1]=1; rec(s,i-1); s=i; } return P.filter((_,i)=>keep[i]); };
+  if(P.length>2) do{ out=run(tol); tol*=1.6; }while(out.length>max&&tol<500);
+  return out.map(p=>Object.assign({lat:p.lat,lng:p.lng,t:p.t},p.b?{b:1}:{})); }
+function openLineEdit(date){
+  const tr=dayTrack(date), M=dayModel(date,tr), W=tr&&(tr.raw||tr.points)||[]; if(!W.length){ alert('この日のGPS記録がない'); return; }
+  const A=W[0].t, Z=W[W.length-1].t, C=(tr.ed||[]).map(x=>['直した線',x.s,x.e]);      // 消したあとでも選べるように、元の記録の時間で見る
+  M.rest.forEach(x=>C.push(['休憩',x.s,x.e])); M.kaiso.forEach(x=>C.push(['回送',x.s,x.e])); if(M.kiko) C.push(['帰庫',M.kiko.s,M.kiko.e]); M.R.forEach(x=>{ if(x.s!=null&&x.e!=null&&x.s<=Z&&x.e>=A) C.push([(x.i+1)+'番目',x.s,x.e]); });
+  const e=openSheet(`<h2>GPSの線を直す</h2><p>直したい時間を決めると、その時間の線だけが地図に出ます。</p><div class="tr"><span>時間</span><input type="time" id="leS" aria-label="始まり">〜<input type="time" id="leE" aria-label="終わり"></div>
+    <div class="hwc" style="margin:4px 0 10px">${C.map((x,i)=>`<button class="icon-btn leC" data-i="${i}">${x[0]} ${tHM(x[1])}〜${tHM(x[2])}</button>`).join('')}</div><p class="small muted">GPSの記録は ${tHM(A)}〜${tHM(Z)} です。</p><div class="msg" id="leMsg" role="status"></div>
+    <button class="wide main" id="leGo">この時間の線を出す</button><button class="wide" id="leX">閉じる</button>`), q=i=>e.querySelector('#'+i);
+  e.querySelectorAll('.leC').forEach(b=>b.onclick=()=>{ const x=C[+b.dataset.i]; q('leS').value=tHM(x[1]); q('leE').value=tHM(x[2]); }); q('leX').onclick=closeSheet;
+  q('leGo').onclick=()=>{ let s=toEp(M.day,q('leS').value), en=toEp(M.day,q('leE').value); if(s==null||en==null){ q('leMsg').textContent='始まりと終わりの時間を入れてください'; return; } if(en<s) en+=86400000; en+=59999;      // 終わりの分は最後まで含める
+    if(en-s>12*3600000||en<A||s>Z){ q('leMsg').textContent='GPSの記録がある時間を入れてください'; return; }
+    closeSheet(); const go=()=>startLineEdit(date,s,en); if(curTab!=='map'||mapMode!=='day'||!state.dates.has(date)||state.dates.size>1){ openTrackOnMap(date); setTimeout(go,350); } else go(); };
+}
+let lineEd=null, lineLayer=null;
+function lineTap(ev){ const E=lineEd; if(!E||!E.draw) return; E.mark(); E.v.push({lat:+ev.latlng.lat.toFixed(6),lng:+ev.latlng.lng.toFixed(6)}); drawLineEd(); }
+function stopLineEdit(){ if(map) map.off('click',lineTap); const fs=lineEd&&lineEd.fs; if(fs&&map.getContainer().classList.contains('fs')) setTimeout(()=>{ if(!lineEd&&map.getContainer().classList.contains('fs')) toggleFullscreen(); },0); if(lineLayer){ lineLayer.remove(); lineLayer=null; } const b=document.getElementById('lineBar'); if(b) b.remove(); lineEd=null; }
+function startLineEdit(date,s,e){
+  if(!map) return; stopLineEdit(); const fs=!map.getContainer().classList.contains('fs'); if(fs) toggleFullscreen(); focusRide=null; clearRoute(); if(layerGroup) layerGroup.clearLayers(); const tr=dayTrack(date), inR=P=>P.filter(p=>p.t>=s&&p.t<=e);
+  lineEd={date,s,e,v:simplifyPts(inR(tr.points),70),undo:[],draw:false,sel:-1,dirty:false,raw:false,fs}; map.on('click',lineTap); lineLayer=L.layerGroup().addTo(map);
+  const el=document.createElement('div'); el.id='lineBar'; el.innerHTML=`<div class="rb"><b>${tHM(s)}〜${tHM(e)} の線</b><span class="small" id="lbH" style="flex:1"></span></div>
+    <div class="rb lb"><button class="icon-btn" id="lbD">線を引き直す</button><button class="icon-btn" id="lbC">線を全部消す</button><button class="icon-btn" id="lbP">この点を消す</button><button class="icon-btn" id="lbU">1つ戻す</button><button class="icon-btn" id="lbR">元のGPSに戻す</button></div>
+    <div class="rb lb"><button class="icon-btn" id="lbX">やめる</button><button class="icon-btn" id="lbS">保存</button></div>`;
+  map.getContainer().appendChild(el); L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el); ['touchstart','touchmove','pointerdown','mousedown'].forEach(x=>el.addEventListener(x,k=>k.stopPropagation()));
+  const q=i=>document.getElementById(i), mark=()=>{ lineEd.undo.push({v:lineEd.v.map(p=>Object.assign({},p)),raw:lineEd.raw}); lineEd.dirty=true; lineEd.raw=false; };
+  q('lbD').onclick=()=>{ if(lineEd.draw) lineEd.draw=false; else { if(lineEd.v.length){ mark(); lineEd.v=[]; } lineEd.draw=true; } lineEd.sel=-1; drawLineEd(); };
+  q('lbC').onclick=()=>{ mark(); lineEd.v=[]; lineEd.draw=false; lineEd.sel=-1; drawLineEd(); };
+  q('lbP').onclick=()=>{ if(lineEd.sel<0) return; mark(); const d=lineEd.v[lineEd.sel], n=lineEd.v[lineEd.sel+1]; if(d.b&&n) n.b=1; lineEd.v.splice(lineEd.sel,1); lineEd.sel=-1; drawLineEd(); };
+  q('lbU').onclick=()=>{ const u=lineEd.undo.pop(); if(u){ lineEd.v=u.v; lineEd.raw=u.raw; lineEd.sel=-1; lineEd.dirty=lineEd.undo.length>0; } drawLineEd(); };
+  q('lbR').onclick=()=>{ mark(); lineEd.v=simplifyPts(inR(tr.raw||tr.points),70); lineEd.raw=true; lineEd.draw=false; lineEd.sel=-1; drawLineEd(); };
+  q('lbX').onclick=()=>{ if(lineEd.dirty&&!confirm('直した線を保存せずにやめる？')) return; stopLineEdit(); renderMap(); }; q('lbS').onclick=saveLineEdit;
+  lineEd.mark=mark; const near=lineEd.v.length?lineEd.v:[tr.points[idxAt(tr.points,s)]]; const fit=()=>{ if(!lineEd||lineEd.undo.length) return; map.invalidateSize(); map.fitBounds(near.map(p=>[p.lat,p.lng]),{paddingTopLeft:[40,60],paddingBottomRight:[40,el.offsetHeight+40],maxZoom:18}); }; fit(); setTimeout(fit,260); drawLineEd();
+}
+function drawLineEd(){
+  const E=lineEd; if(!E||!lineLayer) return; lineLayer.clearLayers(); const segs=[]; E.v.forEach((p,i)=>{ if(!i||p.b) segs.push([]); segs[segs.length-1].push([p.lat,p.lng]); });
+  const base=L.polyline(segs,{color:'#fff',weight:9,interactive:false}).addTo(lineLayer), top=L.polyline(segs,{color:'#e53935',weight:5,interactive:false}).addTo(lineLayer), hit=L.polyline(segs,{color:'#000',opacity:0,weight:28}).addTo(lineLayer);
+  hit.on('click',ev=>{ if(E.draw) return; L.DomEvent.stop(ev); let b=null; const q=map.latLngToLayerPoint(ev.latlng); for(let i=1;i<E.v.length;i++){ if(E.v[i].b) continue; const d=L.LineUtil.pointToSegmentDistance(q,map.latLngToLayerPoint(E.v[i-1]),map.latLngToLayerPoint(E.v[i])); if(!b||d<b.d) b={d,i}; }
+    if(!b) return; E.mark(); E.v.splice(b.i,0,{lat:+ev.latlng.lat.toFixed(6),lng:+ev.latlng.lng.toFixed(6)}); E.sel=b.i; drawLineEd(); });
+  E.v.forEach((p,i)=>{ const end=i===0||i===E.v.length-1, m=L.marker([p.lat,p.lng],{draggable:true,autoPan:true,icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:`<div class="le-h${i===E.sel?' sel':''}${end?' end':''}"></div>`})}).addTo(lineLayer);
+    m.on('click',ev=>{ L.DomEvent.stop(ev); E.sel=E.sel===i?-1:i; drawLineEd(); });
+    m.on('dragstart',()=>E.mark()); m.on('drag',()=>{ const l=m.getLatLng(); p.lat=+l.lat.toFixed(6); p.lng=+l.lng.toFixed(6); const g=[]; E.v.forEach((x,k)=>{ if(!k||x.b) g.push([]); g[g.length-1].push([x.lat,x.lng]); }); [base,top,hit].forEach(x=>x.setLatLngs(g)); }); m.on('dragend',()=>drawLineEd()); });
+  const q=i=>document.getElementById(i); q('lbD').textContent=E.draw?'引き終わる':'線を引き直す'; q('lbD').classList.toggle('on',E.draw); q('lbP').disabled=E.sel<0; q('lbU').disabled=!E.undo.length;
+  q('lbH').textContent=E.draw?'地図を順番にタップ':!E.v.length?'線なし':E.sel>=0?'点を選択中':'点を動かす・線をタップで点を追加';
+}
+async function saveLineEdit(){
+  const E=lineEd; if(!E) return; if(!E.dirty){ stopLineEdit(); renderMap(); return; } if(E.v.length===1){ alert('点が1つだけだと線にならない。もう1つ足すか、全部消して'); return; }
+  const ks=dayKeys(E.date), shown=dayTrack(E.date).points; let s=E.s, e=E.e, v=E.v.map(p=>Object.assign({},p)), had=false; const touched=new Set();
+  ks.forEach(k=>{ const o=shiftObj(k); (o.ed||[]).filter(x=>x.s<=E.e&&x.e>=E.s).forEach(x=>{ had=true;                                      // 前に直した区間と重なるときは1つにまとめる
+      if(!E.raw){ v=shown.filter(p=>p.t>=x.s&&p.t<E.s).map(p=>({lat:p.lat,lng:p.lng,t:p.t})).concat(v,shown.filter(p=>p.t>E.e&&p.t<=x.e).map(p=>({lat:p.lat,lng:p.lng,t:p.t}))); s=Math.min(s,x.s); e=Math.max(e,x.e); }
+      o.ed=o.ed.filter(y=>y!==x); touched.add(k); }); });
+  if(!E.raw){ const lap=k=>{ const o=shiftObj(k); return Math.min(e,o.points[o.points.length-1].t)-Math.max(s,o.points[0].t); }, k=ks.slice().sort((a,b)=>lap(b)-lap(a))[0], o=shiftObj(k); o.ed=(o.ed||[]).concat([{s,e,pts:v}]); touched.add(k); }
+  touched.forEach(k=>{ const o=shiftObj(k); if(!o.ed.length) delete o.ed; o.rev=Math.max(Date.now(),(o.rev||0)+1); }); stopLineEdit(); renderMap();
+  if(touched.size && await saveTracks()===false) alert('線の保存に失敗した。アプリを終了せずに、もう一度保存して');
+}
 /* 状態の色・名前 */
 const STATE_COL={jitsu:'--s1', kuusha:'--muted', gei:'--s3', kaiso:'--s4', unknown:'--s5'};
 const STATE_JP ={jitsu:'実車', kuusha:'空車', gei:'迎車', kaiso:'回送', unknown:'不明'};
@@ -1395,7 +1552,7 @@ function offTxt(M,i,r){ const x=M&&M.R[i]; return hhmmOK(r.off)? r.off : x&&x.e!
 function focusHTML(date,M,i,r,drawn){ const x=M&&M.R[i], P=x&&x.s!=null&&x.e!=null? M.P.slice(idxAt(M.P,x.s),idxAt(M.P,x.e)+1) : [], hw=x?x.hw:[];
   return `<div class="row" style="align-items:center; gap:6px"><button class="icon-btn" id="foPrev" aria-label="前の営業">‹</button><b>${i+1}番目の営業</b><button class="icon-btn" id="foNext" aria-label="次の営業">›</button><button class="icon-btn" id="foAll">1日全部を見る</button></div>
     <div style="margin-top:6px"><b>乗車</b> ${esc(r.on)} ${esc(shortAddr(r.from))}<br><b>降車</b> ${offTxt(M,i,r)} ${esc(shortAddr(r.to))}<br>${fmtYen(r.fare)}${drawn&&P.length>1?`・${trackKm(P).toFixed(1)}km・${durTxt(x.e-x.s)}`:''}</div>
-    ${hw.length?'<div style="margin-top:4px"><b>高速</b> '+hw.map(hwTxt).join('<br>')+'</div>':''}<button class="icon-btn" id="foHw" style="margin-top:6px">${hw.length?'高速を直す':'＋ 高速を設定'}</button>${drawn?'':'<div class="muted small">この営業のGPS記録がないので、直線で表示しています。</div>'}`; }
+    ${hw.length?'<div style="margin-top:4px"><b>高速</b> '+hw.map(hwTxt).join('<br>')+'</div>':''}<button class="icon-btn" id="foHw" style="margin-top:6px">${hw.length?'高速を直す':'＋ 高速を設定'}</button> <button class="icon-btn" id="foEd" style="margin-top:6px">この営業を編集</button>${drawn?'':'<div class="muted small">この営業のGPS記録がないので、直線で表示しています。</div>'}`; }
 /* HH:MM を、その乗務（基準時刻refMs）に合うエポック時刻へ。日跨ぎは翌日扱い */
 function hmToEpochForShift(hm, refMs){ if(!hm) return null; const ref=new Date(refMs); const p=String(hm).split(':');
   let d=new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), +p[0], +p[1], 0).getTime();
@@ -1568,10 +1725,10 @@ function renderDayTimeline(date, rides, M){
     M.rest.forEach(x=>add(x,durTxt(x.e-x.s)+'休憩',REST_COL)); M.kaiso.forEach(x=>add(x,durTxt(x.e-x.s)+'回送',cv('--s4'))); if(M.kiko) add(M.kiko,'帰庫ルート',KIKO_COL);
     M.hw.filter(h=>h.s!=null&&h.e!=null&&!M.R.some(x=>x.hw.includes(h))).forEach(h=>add(h,'高速 '+esc(h.in||'？')+' → '+esc(h.out||'？'),HW_COL)); }
   rows.sort((a,b)=>a.t-b.t);
-  el.innerHTML=`<div class="row" style="align-items:center;margin:14px 0 8px"><h2 style="font-size:14px;margin:0">${date}(${wdayOf(date)}) の営業ルート</h2><button class="icon-btn" id="mkOpen">休憩・回送・高速を設定</button></div>`+
+  el.innerHTML=`<div class="row" style="align-items:center;margin:14px 0 8px"><h2 style="font-size:14px;margin:0">${date}(${wdayOf(date)}) の営業ルート</h2><button class="icon-btn" id="dayCp">この日をコピー</button><button class="icon-btn" id="dayEd">この日を編集</button><button class="icon-btn" id="mkOpen">休憩・回送・高速</button>${M&&M.P.length?'<button class="icon-btn" id="lnOpen">線を直す</button>':''}</div>`+
     `<p class="small muted" style="margin:0 0 6px">番号を押すと、その営業だけ地図に出ます。</p><div style="overflow-x:auto"><table><thead><tr><th>時刻</th><th>#</th><th style="text-align:left">乗車地 → 降車地</th><th>料金</th><th style="text-align:left">種別・メモ</th></tr></thead><tbody>`+
     rows.map(r=>r.html).join('')+`</tbody></table></div>`;
-  el.querySelectorAll('.foR').forEach(b=>b.onclick=()=>focusOn(date,+b.dataset.i)); document.getElementById('mkOpen').onclick=()=>openMarks(date);
+  el.querySelectorAll('.foR').forEach(b=>b.onclick=()=>focusOn(date,+b.dataset.i)); document.getElementById('mkOpen').onclick=()=>openMarks(date); document.getElementById('dayEd').onclick=()=>openDayEdit(date); document.getElementById('dayCp').onclick=()=>openDayCopy(date); if(document.getElementById('lnOpen')) document.getElementById('lnOpen').onclick=()=>openLineEdit(date);
 }
 /* Leafletのオーバーレイ(ポップアップ/ツールチップ)をDOMごと確実に消す */
 function removeOverlay(o){
@@ -2462,7 +2619,7 @@ function tsMark(ks, purge){                   // ks＝この端末から無く�
   ks.forEach(k=>{ if(purge){ if(v.sig[k]) v.sig[k]='-'; } else if(v.sig[k] && !v.del.includes(k)) v.del.push(k); }); tsSave(v); }
 /* 点の並びを差分にして文字に詰める（1点あたり約9文字。時刻・位置は変わらない） */
 function encPts(pts){ let o='',a=[0,0,0]; const w=n=>{ n=n<0?-n*2-1:n*2; while(n>=32){ o+=String.fromCharCode(63+32+n%32); n=Math.floor(n/32); } o+=String.fromCharCode(63+n); };
-  pts.forEach(p=>{ const c=[p.t,Math.round(p.lat*1e5),Math.round(p.lng*1e5)]; c.forEach((x,i)=>{ w(x-a[i]); a[i]=x; }); w((p.acc||0)*2+(p.b?1:0)); }); return o; }
+  pts.forEach(p=>{ const c=[Math.round(p.t),Math.round(p.lat*1e5),Math.round(p.lng*1e5)]; c.forEach((x,i)=>{ w(x-a[i]); a[i]=x; }); w((p.acc||0)*2+(p.b?1:0)); }); return o; }
 function decPts(s){ const out=[],a=[0,0,0]; let i=0; const r=()=>{ let n=0,m=1,c; do{ c=s.charCodeAt(i++)-63; n+=(c&31)*m; m*=32; }while(c>=32 && i<=s.length); return n%2? -(n+1)/2 : n/2; };
   while(i<s.length){ for(let k=0;k<3;k++) a[k]+=r(); const f=r(), p={t:a[0],lat:a[1]/1e5,lng:a[2]/1e5,acc:f>>1}; if(f&1) p.b=1; out.push(p); } return out; }
 function tsSoon(ms){ clearTimeout(tsT); tsT=setTimeout(()=>{ tsT=null; syncTracks(); }, ms==null?1500:ms); }
@@ -2548,8 +2705,8 @@ function newShiftKey(date, from){ if(!from && !TRACKS[date]) return date; let n=
 function joinTracks(keys){                            // 複数の記録を時刻順に1本へ（記録の切れ目は線をつながない）
   const ts=keys.map(shiftObj).filter(s=>s&&s.points&&s.points.length).sort((a,b)=>a.points[0].t-b.points[0].t); if(!ts.length) return null;
   const pts=[]; ts.forEach((s,i)=>s.points.forEach((p,j)=>pts.push(i&&!j?Object.assign({},p,{b:1}):p)));
-  const st=ts.flatMap(s=>s.st||[]); return Object.assign({points:pts, startT:Math.min(...ts.map(s=>s.startT)), endT:Math.max(...ts.map(s=>s.endT))}, st.length?{st}:{}); }
-function dayTrack(date){ return joinTracks(dayKeys(date)); }
+  const st=ts.flatMap(s=>s.st||[]), ed=ts.flatMap(s=>s.ed||[]); return Object.assign(ed.length?{ed}:{}, {points:pts, startT:Math.min(...ts.map(s=>s.startT)), endT:Math.max(...ts.map(s=>s.endT))}, st.length?{st}:{}); }
+function dayTrack(date){ return applyEdits(joinTracks(dayKeys(date))); }      // 線を直した区間は、直したあとの点で返す
 /* 録跡を正規化（旧＝配列 / 新＝{points,startT,endT}） */
 function shiftObj(date){ let v=TRACKS[date]; if(!v) return null;
   if(Array.isArray(v)){ v={points:v, startT:(v[0]||{}).t, endT:(v[v.length-1]||{}).t}; TRACKS[date]=v; } return v; }
@@ -2894,17 +3051,20 @@ function renderDayCards(list, days){
         <span class="small" style="min-width:88px">${r.on}〜${r.off}${kuten?' <span class="pill">空転</span>':''}</span>
         <span class="small" style="flex:1; min-width:150px">${shortAddr(r.from)}→${shortAddr(r.to)}</span>
         <span class="small" style="min-width:96px">${fmtYen(+r.fare||0)} ${r.type||''}</span>
+        <button class="icon-btn rideEd" style="padding:3px 10px">編集</button>
         <label class="small"><input type="checkbox" class="ol" ${r.outlier?'checked':''}> 外れ値</label>
         <select class="cat" style="min-width:130px" title="客カテゴリ">${catOptions(r.cat)}<option value="__new__">＋新規カテゴリ…</option></select>
         <label class="small" style="flex:2; min-width:150px; display:flex; align-items:center; gap:6px">メモ<input type="text" class="mm" value="${esc(r.memo)}" style="flex:1; min-width:0"></label>
       </div>`;
     }).join('');
-    return `<details class="day-det"${d._new?'':' '}><summary>${d.date}(${wdayOf(d.date)})${d.weather?' ・'+d.weather:''}${d._new?' <span class="muted small">(データ無し)</span>':''}${d.note?' 📝':''} — 営収${fmtYen(+d.uriage||0)} / ${(d.rides||[]).length}乗車 &nbsp;<button class="daycopy" data-d="${d.date}">コピー</button> <button class="unsel" data-d="${d.date}">選択解除</button> <button class="del" data-d="${d.date}">削除</button></summary>${rides}</details>`;
+    return `<details class="day-det"${d._new?'':' '}><summary>${d.date}(${wdayOf(d.date)})${d.weather?' ・'+d.weather:''}${d._new?' <span class="muted small">(データ無し)</span>':''}${d.note?' 📝':''} — 営収${fmtYen(+d.uriage||0)} / ${(d.rides||[]).length}乗車 &nbsp;<button class="dayedit" data-d="${d.date}">編集</button> <button class="daycopy" data-d="${d.date}">コピー</button> <button class="unsel" data-d="${d.date}">選択解除</button> <button class="del" data-d="${d.date}">削除</button></summary>${rides}</details>`;
   }).join('');
   days.forEach(d=>{ renderRunEditor(d.date); renderEigyoAdd(d.date); renderTrackEditor(d.date); });
   list.querySelectorAll('.wsel').forEach(sel=>{ sel.onchange=e=>{ const day=ensureDay(sel.dataset.date); day.weather=e.target.value; save(); renderPastDays(); renderCurrent(); }; });
   // 営業メモ（その日の営業まるごとに対するメモ）
   list.querySelectorAll('.dn').forEach(t=>{ t.onchange=e=>{ const day=ensureDay(t.dataset.date); day.note=e.target.value.trim(); save(); renderCurrent(); }; });
+  list.querySelectorAll('.dayedit').forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); openDayEdit(b.dataset.d); });
+  list.querySelectorAll('.rideEd').forEach(b=>b.onclick=()=>{ const row=b.closest('.ride-edit'); openRide(row.dataset.date,+row.dataset.i); });
   // 1日ぶんコピー
   list.querySelectorAll('.daycopy').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); askAndCopy([b.dataset.d], b.dataset.d); });
   // 選択解除（データは消さずにリストから外す）
@@ -3077,11 +3237,11 @@ function openTrackOnMap(key){
 }
 /* 地図ピッカー */
 let pickMap=null, pickMarker=null, pickTarget=null;
-function openPickMap(date, field){
-  pickTarget={date, field};
+function openPickMap(date, field, pickInp){
+  pickTarget={date, field, inp:pickInp||null};
   document.getElementById('pickTitle').textContent = field==='from'?'乗車地を地図で選ぶ':'降車地を地図で選ぶ';
   const m=document.getElementById('pickModal'); m.style.display='flex';
-  const inp=document.querySelector(`.eigyo-add[data-date="${date}"] .eaddr[data-f="${field}"]`);
+  const inp=pickInp||document.querySelector(`.eigyo-add[data-date="${date}"] .eaddr[data-f="${field}"]`);
   setTimeout(()=>{
     if(!window.L){ document.getElementById('pickAddr').textContent='地図を読み込めなかった'; return; }
     if(!pickMap){ pickMap=L.map('pickMap',{doubleClickZoom:false}).setView([35.68,139.76],13);
@@ -3110,7 +3270,7 @@ async function reverseLabel(lat,lng){
 function pickConfirm(){
   const el=document.getElementById('pickAddr');
   if(!pickMarker || !pickTarget || !el.dataset.lat){ closePick(); return; }
-  const inp=document.querySelector(`.eigyo-add[data-date="${pickTarget.date}"] .eaddr[data-f="${pickTarget.field}"]`);
+  const inp=pickTarget.inp||document.querySelector(`.eigyo-add[data-date="${pickTarget.date}"] .eaddr[data-f="${pickTarget.field}"]`);
   if(inp){ inp.value = el.dataset.addr || '(地図で選択)'; inp.dataset.lat=el.dataset.lat; inp.dataset.lng=el.dataset.lng; }
   closePick();
 }
