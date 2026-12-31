@@ -1507,15 +1507,58 @@ function dayText(date,o){
   rows.forEach(x=>{ if(last!=null&&x.s!=null&&x.s-last>=600000){ L.push(`　（お客さんなし ${durTxt(x.s-last)}）`); const w=via(cut(last,x.s),HWS); if(w) L.push(w); } L.push(...x.t); if(x.e!=null) last=Math.max(last||0,x.e); else if(x.s!=null) last=x.s; });
   return L.join('\n'); }
 function openDayCopy(date){
-  if(!DB.some(x=>x.date===date)){ alert('この日の営業データがまだ無い'); return; } const o=Object.assign({fare:true,full:false,road:true,route:true},load('taxi_copy_opt',{})), hasT=!!dayTrack(date);
+  if(!DB.some(x=>x.date===date)){ if(dayTrack(date)) openDayImage(date); else alert('この日の営業データがまだ無い'); return; } const o=Object.assign({fare:true,full:false,road:true,route:true},load('taxi_copy_opt',{})), hasT=!!dayTrack(date);
   const e=openSheet(`<h2>${date.slice(5).replace('-','/')}(${wdayOf(date)}) をコピー</h2>${[['fare','料金を入れる'],['full','番地まで入れる'],['road','通った道の名前を入れる'],['route','経路のリンク（Googleマップ）']].map(([k,l])=>`<label class="tr" style="font-size:14px"><input type="checkbox" class="cO" data-k="${k}" style="min-height:0;width:20px;height:20px" ${o[k]?'checked':''} ${(k==='route'||k==='road')&&!hasT?'disabled':''}> ${l}</label>`).join('')}
     <label class="f">コピーする内容（ここで直せます）<textarea id="cT" style="min-height:260px;font-size:13px"></textarea></label><div class="msg" id="cM" role="status" style="color:var(--ink2)"></div>
-    <button class="wide main" id="cC">コピー</button>${navigator.share?'<button class="wide" id="cS">共有（LINEなど）</button>':''}<button class="wide" id="cX">閉じる</button>`), q=i=>e.querySelector('#'+i), fill=()=>{ q('cT').value=auto=dayText(date,o); }; let auto='', busy=false;
+    <button class="wide main" id="cC">文章をコピー</button>${navigator.share?'<button class="wide" id="cS">文章を共有（LINEなど）</button>':''}${hasT?'<button class="wide" id="cI">走った線を地図の画像にする</button>':''}<button class="wide" id="cX">閉じる</button>`), q=i=>e.querySelector('#'+i), fill=()=>{ q('cT').value=auto=dayText(date,o); }; let auto='', busy=false;
   const roads=async()=>{ if(!o.road||!hasT||busy) return; busy=true; q('cM').textContent='通った道を調べています…（初めての場所は少し時間がかかります）'; const ok=await rdLoad(dayTrack(date).points||[]).catch(()=>false); busy=false; if(!e.isConnected) return;
     if(!o.road){ q('cM').textContent=''; return; } if(q('cT').value===auto) fill(); q('cM').textContent=ok?(/通った道：/.test(auto)?'通った道を入れました（道の名前：© OpenStreetMap）':''):'通った道の名前を一部取れなかった。電波のよい所で、もう一度開いてください'; };
   fill(); roads(); e.querySelectorAll('.cO').forEach(b=>b.onchange=()=>{ o[b.dataset.k]=b.checked; try{ localStorage.setItem('taxi_copy_opt',JSON.stringify(o)); }catch(_){} fill(); if(b.dataset.k==='road'){ if(o.road) roads(); else if(!busy) q('cM').textContent=''; } }); q('cX').onclick=closeSheet;
   q('cC').onclick=async()=>{ let ok=false; try{ await navigator.clipboard.writeText(q('cT').value); ok=true; }catch(_){ q('cT').focus(); q('cT').select(); try{ ok=document.execCommand('copy'); }catch(_){} } q('cM').textContent=ok?'コピーしました':'コピーできなかった。文章を長押しして、すべて選択してコピーしてください'; };
+  if(q('cI')) q('cI').onclick=()=>openDayImage(date);
   if(q('cS')) q('cS').onclick=()=>navigator.share({text:q('cT').value}).catch(()=>{}); }
+
+/* ---------- 走った線を地図に描いた画像。i＝その乗車だけ、null＝1日全部 ---------- */
+const imTile=u=>new Promise(r=>{ const m=new Image(), tm=setTimeout(()=>r(null),15000); m.crossOrigin='anonymous'; m.onload=()=>{ clearTimeout(tm); r(m); }; m.onerror=()=>{ clearTimeout(tm); r(null); }; m.src=u; });
+function imCut(P,d){ if(P.length<3||trackKm(P)*1000<d*5) return P; const cut=Q=>{ let m=0,i=1; for(;i<Q.length;i++){ m+=distM(Q[i-1],Q[i]); if(m>=d) break; } return Q.slice(i); }; return cut(cut(P).reverse()).reverse(); }
+async function routeImage(date,i,full){
+  const M=dayModel(date,dayTrack(date)), x=i==null?null:M.R[i], W=1080, H=1350, HD=150, FT=112; let P=M.P; if(x) P=P.slice(idxAt(P,x.s),idxAt(P,x.e)+1).filter(p=>p.t>=x.s-60000);
+  const km=trackKm(P), whole=P; if(x&&!full) P=imCut(P,100); if(P.length<2) return null;
+  const my=la=>{ const v=Math.sin(la*Math.PI/180); return .5-Math.log((1+v)/(1-v))/(4*Math.PI); }, mx=lo=>lo/360+.5, X=P.map(p=>mx(p.lng)), Y=P.map(p=>my(p.lat)), mm=a=>a.reduce((r,v)=>[Math.min(r[0],v),Math.max(r[1],v)],[9,-9]), [x0,x1]=mm(X), [y0,y1]=mm(Y), h=H-HD-FT;
+  const S=Math.min((W-150)/(x1-x0||1e-9),(h-150)/(y1-y0||1e-9),256*2**(x?16:full?16:14)*1.6), z=Math.max(3,Math.min(18,Math.round(Math.log2(S/256/1.5)))), T=S/2**z, ox=W/2-(x0+x1)/2*S, oy=HD+h/2-(y0+y1)/2*S, px=lo=>mx(lo)*S+ox, py=la=>my(la)*S+oy;
+  const c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d'); g.fillStyle='#e9e6df'; g.fillRect(0,0,W,H); let bad=0; const N=2**z, js=[];
+  for(let a=Math.floor(-ox/T);a*T+ox<W;a++) for(let b=Math.floor((HD-oy)/T);b*T+oy<H-FT;b++) if(b>=0&&b<N) js.push(imTile(`https://tile.openstreetmap.org/${z}/${((a%N)+N)%N}/${b}.png`).then(m=>{ if(m) g.drawImage(m,Math.floor(a*T+ox),Math.floor(b*T+oy),Math.ceil(T)+1,Math.ceil(T)+1); else bad++; }));
+  await Promise.all(js); g.fillStyle='rgba(255,255,255,.28)'; g.fillRect(0,0,W,H);
+  const col=t=>x?'#e53935':({jitsu:'#e53935',kyukei:REST_COL,kiko:KIKO_COL,kaiso:'#f39c12',gei:'#00897b'})[M.state(t)]||'#1e66d0', runs=[], used=new Set(); let cur=null;                     // 同じ色ごとに線をまとめる
+  P.forEach((p,k)=>{ if(!k||p.b){ cur=null; return; } const cc=col((P[k-1].t+p.t)/2); used.add(cc); if(!cur||cur.c!==cc) runs.push(cur={c:cc,v:[P[k-1]]}); cur.v.push(p); });
+  g.lineJoin=g.lineCap='round'; const st=(v,cc,w)=>{ g.beginPath(); v.forEach((p,k)=>k?g.lineTo(px(p.lng),py(p.lat)):g.moveTo(px(p.lng),py(p.lat))); g.strokeStyle=cc; g.lineWidth=w; g.stroke(); };
+  const hw=(x?x.hw:M.hw).filter(q=>q.s!=null&&q.e!=null); hw.forEach(q=>{ const v=P.filter(p=>p.t>=q.s&&p.t<=q.e); if(v.length>1) st(v,HW_COL,22); });
+  runs.forEach(r=>st(r.v,'#fff',x?15:12)); runs.filter(r=>r.c!=='#e53935').concat(runs.filter(r=>r.c==='#e53935')).forEach(r=>st(r.v,r.c,x?9:7));
+  let d=0; for(let k=1;k<P.length;k++){ if(P[k].b){ d=0; continue; } const ax=px(P[k-1].lng), ay=py(P[k-1].lat), bx=px(P[k].lng), by=py(P[k].lat), l=Math.hypot(bx-ax,by-ay); d+=l; if(d>(x?130:170)&&l>.5){ d=0; g.save(); g.translate(bx,by); g.rotate(Math.atan2(by-ay,bx-ax)); g.beginPath(); g.moveTo(-6,-9); g.lineTo(5,0); g.lineTo(-6,9); g.strokeStyle='#111'; g.lineWidth=4; g.stroke(); g.restore(); } }
+  const F=(n,b)=>g.font=`${b?'700 ':''}${n}px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif`, fit=(t,w)=>{ if(g.measureText(t).width<=w) return t; while(t&&g.measureText(t+'…').width>w) t=t.slice(0,-1); return t+'…'; };
+  const pin=(p,t,cc,r)=>{ g.beginPath(); g.arc(px(p.lng),py(p.lat),r,0,7); g.fillStyle=cc; g.fill(); g.strokeStyle='#fff'; g.lineWidth=4; g.stroke(); g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle'; F(r*1.1,1); g.fillText(t,px(p.lng),py(p.lat)+1); };
+  if(x){ pin(P[P.length-1],'降','#d35400',26); pin(P[0],'乗','#1565c0',26); } else { M.R.slice().reverse().forEach(r=>{ if(r.s!=null&&r.s>=M.T0-60000&&r.s<=M.T1) pin(M.P[idxAt(M.P,r.s)],String(r.i+1),'#1565c0',19); }); }
+  g.fillStyle='#fff'; g.fillRect(0,0,W,HD); g.fillRect(0,H-FT,W,FT); g.fillStyle='#111'; g.textAlign='left'; g.textBaseline='alphabetic'; F(44,1); const dt=`${date.slice(5).replace('-','/')}(${wdayOf(date)})`;
+  g.fillText(fit(x?`${dt}　${x.i+1}番目の営業`:`${dt} の営業ルート`,W-80),40,64); F(32); g.fillStyle='#333';
+  g.fillText(fit(x?`${tHM(x.s)}〜${x.est?'推定':''}${tHM(x.e)}・${km.toFixed(1)}km　${areaOf(x.r.from,full)} → ${areaOf(x.r.to,full)}`:`GPS ${tHM(whole[0].t)}〜${tHM(whole[whole.length-1].t)}・${km.toFixed(1)}km${M.R.length?'・番号は乗車した場所':''}`,W-80),40,118);
+  const L=[['#e53935','お客さんあり'],['#1e66d0','お客さんなし'],['#f39c12','回送'],['#00897b','迎車'],[REST_COL,'休憩'],[KIKO_COL,'帰庫']].filter(q=>used.has(q[0])); if(hw.length) L.push([HW_COL,'高速']); let lx=40; F(28); L.forEach(([cc,t])=>{ g.fillStyle=cc; g.fillRect(lx,H-FT+26,34,12); g.fillStyle='#111'; g.fillText(t,lx+44,H-FT+43); lx+=44+g.measureText(t).width+30; });
+  F(24); g.fillStyle='#555'; g.textAlign='right'; g.fillText('© OpenStreetMap contributors',W-40,H-22);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png')); return blob?{blob,bad,n:js.length}:null; }
+function openDayImage(date){
+  const tr=dayTrack(date); if(!tr||!(tr.points||[]).length){ alert('この日はGPSの記録がない'); return; } const M=dayModel(date,tr), o=Object.assign({full:false},load('taxi_copy_opt',{})), rs=M.R.filter(x=>x.s!=null&&x.e!=null&&M.P.filter(p=>p.t>=x.s&&p.t<=x.e).length>2);
+  const e=openSheet(`<h2>${date.slice(5).replace('-','/')}(${wdayOf(date)}) の地図の画像</h2>
+    <label class="f">画像にする範囲<select id="iR"><option value="">1日全部</option>${rs.map(x=>`<option value="${x.i}">${x.i+1}番目 ${tHM(x.s)} ${esc(areaOf(x.r.from,false))} → ${esc(areaOf(x.r.to,false))}</option>`).join('')}</select></label>
+    <label class="tr" style="font-size:14px"><input type="checkbox" id="iF" style="min-height:0;width:20px;height:20px"> 乗車・降車の場所まで細かく出す</label>
+    <div class="msg" id="iM" role="status" style="color:var(--ink2)"></div><img id="iP" alt="走った線を描いた地図" style="display:none;width:100%;border-radius:10px;margin:8px 0">
+    <button class="wide main" id="iS" style="display:none">共有・保存</button><button class="wide" id="iC" style="display:none">画像をコピー</button><a class="wide" id="iD" style="display:none;text-align:center;text-decoration:none;line-height:44px">画像を保存</a><button class="wide" id="iX">閉じる</button>`), q=k=>e.querySelector('#'+k), nat=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+  let no=0, url='', file=null; const free=()=>{ if(url) URL.revokeObjectURL(url); url=''; }, hide=()=>['iS','iC','iD','iP'].forEach(k=>q(k).style.display='none');
+  const make=async()=>{ const my=++no, v=q('iR').value, name=`営業ルート_${date}${v===''?'':'_'+(+v+1)+'番目'}.png`; hide(); q('iM').textContent='画像を作っています…'; let r=null; try{ r=await routeImage(date,v===''?null:+v,q('iF').checked); }catch(err){ console.warn('画像',err); } if(my!==no) return; if(!e.isConnected){ free(); return; }
+    if(!r){ q('iM').textContent='画像を作れなかった。もう一度試してください'; return; } free(); url=URL.createObjectURL(r.blob); file=new File([r.blob],name,{type:'image/png'}); q('iP').src=url; q('iP').style.display=''; q('iM').textContent=r.bad?`地図の一部を読み込めなかった（${r.bad}/${r.n}枚）。電波のよい所で開き直してください`:'';
+    let sh=false; try{ sh=!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})); }catch(_){} if(sh) q('iS').style.display=''; if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write) q('iC').style.display=''; if(!nat){ q('iD').href=url; q('iD').download=name; q('iD').style.display='block'; } else if(!sh) q('iM').textContent+=' 画像を長押しすると保存できます'; };
+  q('iR').onchange=q('iF').onchange=make; q('iX').onclick=()=>{ no++; free(); closeSheet(); };
+  q('iS').onclick=()=>navigator.share({files:[file]}).catch(err=>{ if(err&&err.name!=='AbortError') q('iM').textContent='共有できなかった。画像を長押しすると保存できます'; });
+  q('iC').onclick=async()=>{ try{ await navigator.clipboard.write([new ClipboardItem({'image/png':file})]); q('iM').textContent='画像をコピーしました'; }catch(_){ q('iM').textContent='コピーできなかった。画像を長押しするとコピーできます'; } };
+  make(); }
 
 /* ---------- GPSの線を直す。元の点は消さず、直した区間だけを記録の ed に持つ（いつでも元に戻せる） ---------- */
 function edTimes(x){                                  // 時刻の無い点（自分で引いた点）に、前後の時刻から距離で割り振る
