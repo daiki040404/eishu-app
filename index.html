@@ -513,6 +513,13 @@ header #shiftBtn.active{background:#c62828; border-color:#c62828; color:#fff}
     <div class="card">
       <h2>過去のイベントデータ <span class="sub" id="evCount2"></span></h2>
       <div id="dataEvCal" class="cal-inline"></div>
+      <div class="row" style="gap:8px; margin:10px 0 4px; flex-wrap:wrap; align-items:center">
+        <button class="icon-btn" id="evCopySel">選択した日をコピー</button>
+        <span class="small muted" style="margin-left:6px">期間</span>
+        <input type="date" id="evCopyFrom" aria-label="イベントのコピー 開始日"><span class="muted small">〜</span><input type="date" id="evCopyTo" aria-label="イベントのコピー 終了日">
+        <button class="icon-btn" id="evCopyRange">期間をコピー</button>
+        <button class="icon-btn" id="evCopyAll">全部コピー</button>
+      </div>
       <div id="evListData" style="margin-top:12px"></div>
     </div>
   </section>
@@ -1966,6 +1973,8 @@ function normEvent(o, fallbackDate){
   Object.keys(ev).forEach(k=>{ if(ev[k]===undefined) delete ev[k]; });
   return ev;
 }
+/* 同じ日・名前・会場のものは入れ替える（あとから名前などを直したイベントは id が元のままなので、それを引き継ぐ） */
+function putEvent(ev){ const same=x=>x.id===ev.id||(x.date===ev.date&&x.name===ev.name&&(x.venue||x.address||'')===(ev.venue||ev.address||'')), old=EVENTS.find(x=>x.id!==ev.id&&same(x))||EVENTS.find(same); if(old){ ev.id=old.id; if(old.hide) ev.hide=true; } EVENTS=EVENTS.filter(x=>!same(x)); EVENTS.push(ev); }
 /* イベントJSONテキストを取り込む（地図タブ・データタブ 共通）。取り込んだ件数を返す */
 async function importEventsText(txt, fbDate){
   txt=(txt||'').trim(); if(!txt) return 0;
@@ -1977,7 +1986,7 @@ async function importEventsText(txt, fbDate){
   else arr=[obj];
   let n=0;
   arr.forEach(o=>{ const ev=normEvent(o, fb); if(!ev) return;
-    EVENTS=EVENTS.filter(x=>x.id!==ev.id); EVENTS.push(ev); n++; });
+    putEvent(ev); n++; });
   saveEvents();
   const eo=document.getElementById('evOn'); if(eo) eo.checked=true;
   evChanged();
@@ -1996,7 +2005,7 @@ function renderPastEvents(){
   box.innerHTML=evs.map(ev=>{
     const id=esc(ev.id);
     const F=(k,ph,val,w)=>`<input class="evf" data-id="${id}" data-k="${k}" aria-label="${ph}" value="${esc(val==null?'':val)}" style="min-width:${w||120}px">`;
-    return `<details class="day-det"><summary>${esc(ev.date)} ・${esc(ev.name)}${ev.venue?' ＠'+esc(ev.venue):''} <button class="evdel" data-id="${id}">削除</button></summary>
+    return `<details class="day-det"><summary>${esc(ev.date)} ・${esc(ev.name)}${ev.venue?' ＠'+esc(ev.venue):''} <button class="evcp" data-id="${id}">コピー</button> <button class="evdel" data-id="${id}">削除</button></summary>
       <div class="ride-edit"><span class="small" style="min-width:64px">日付</span><input type="date" class="evf" data-id="${id}" data-k="date" value="${esc(ev.date)}"></div>
       <div class="ride-edit"><span class="small" style="min-width:64px">名称</span>${F('name','イベント名',ev.name,200)}</div>
       <div class="ride-edit"><span class="small" style="min-width:64px">会場</span>${F('venue','会場',ev.venue,160)}</div>
@@ -2006,6 +2015,7 @@ function renderPastEvents(){
       <div class="ride-edit"><span class="small" style="min-width:64px">メモ</span>${F('note','備考',ev.note,260)}</div>
     </details>`;
   }).join('');
+  box.querySelectorAll('.evcp').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); const ev=EVENTS.find(x=>x.id===b.dataset.id); if(ev) copyEvents([ev], ev.name||'1件'); });
   box.querySelectorAll('.evdel').forEach(b=>b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation();
     const ev=EVENTS.find(x=>x.id===b.dataset.id); if(!ev) return;
     if(!confirm((ev.name||'このイベント')+' を削除?')) return;
@@ -3051,6 +3061,12 @@ function copyDaysData(dates, withEvents){
     ()=>alert(`コピーした：${n}日分${withEvents?'＋イベント'+en+'件':'（営業だけ）'}`),
     ()=>{ prompt('コピーできなかったので、ここを長押しでコピー', txt); });
 }
+/* イベントだけをコピー。「イベント取り込み」の欄にそのまま貼れる形 */
+function copyEvents(evs, label){
+  if(!evs.length){ alert('コピーするイベントが無い'); return; }
+  const list=evs.slice().sort((a,b)=>(a.date+(a.start||''))<(b.date+(b.start||''))?-1:1), txt=JSON.stringify({events:list},null,2);
+  navigator.clipboard.writeText(txt).then(()=>alert(`コピーした：イベント${list.length}件（${label}）`), ()=>{ prompt('コピーできなかったので、ここを長押しでコピー', txt); });
+}
 let copyPending=null;
 function askAndCopy(dates, label){
   dates=[...new Set(dates)].filter(dt=>DB.some(d=>d.date===dt));
@@ -3320,12 +3336,13 @@ document.getElementById('importBtn').onclick=async()=>{
   let arr, evArr=null;
   if(Array.isArray(obj)) arr=obj;
   else if(obj && Array.isArray(obj.days)){ arr=obj.days; if(Array.isArray(obj.events)) evArr=obj.events; }  // {days,events}形式（コピー機能のイベント込み）
+  else if(obj && Array.isArray(obj.events) && !obj.rides){ const c=await importEventsText(txt); if(c>=0){ document.getElementById('pasteBox').value=''; renderDataTab(); } return; }   // イベントだけのコピーを日報の欄に貼ったとき
   else arr=[obj];
   let n=0, lastDate='';
   arr.forEach(d=>{ if(!d.date) return; d.rides=d.rides||[];
     DB=DB.filter(x=>x.date!==d.date); DB.push(d); dataSelDays.add(d.date); lastDate=d.date; n++; });
   let en=0;
-  if(evArr){ evArr.forEach(o=>{ const ev=normEvent(o, o.date); if(ev){ EVENTS=EVENTS.filter(x=>x.id!==ev.id); EVENTS.push(ev); en++; } }); if(en){ saveEvents(); } }
+  if(evArr){ evArr.forEach(o=>{ const ev=normEvent(o, o.date); if(ev){ putEvent(ev); en++; } }); if(en){ saveEvents(); } }
   DB.sort((a,b)=>a.date<b.date?-1:1); save();
   document.getElementById('pasteBox').value='';
   alert(n+'日'+(en?'＋イベント'+en+'件':'')+' 取り込んだ。座標を取得します。');
@@ -3345,6 +3362,14 @@ document.getElementById('copyRange').onclick=()=>{
   if(!f||!t){ alert('期間の開始と終了を入れて'); return; }
   const lo=f<t?f:t, hi=f<t?t:f;
   askAndCopy(DB.filter(d=>d.date>=lo&&d.date<=hi).map(d=>d.date), `${lo}〜${hi}`);
+};
+// 過去のイベントデータ：選択中／期間／全部をコピー
+document.getElementById('evCopySel').onclick=()=>{ if(!evSelDays.size){ alert('カレンダーで日を選んで'); return; } copyEvents(EVENTS.filter(e=>evSelDays.has(e.date)), evSelDays.size+'日分'); };
+document.getElementById('evCopyAll').onclick=()=>copyEvents(EVENTS, '全期間');
+document.getElementById('evCopyRange').onclick=()=>{
+  const f=document.getElementById('evCopyFrom').value, t=document.getElementById('evCopyTo').value;
+  if(!f||!t){ alert('期間の開始と終了を入れて'); return; }
+  const lo=f<t?f:t, hi=f<t?t:f; copyEvents(EVENTS.filter(e=>e.date>=lo&&e.date<=hi), `${lo}〜${hi}`);
 };
 // AIに日報写真を読ませてJSONを作らせる指示文
 // 別チャットのAIに、その日のイベントを集めてもらってJSONにする指示文
