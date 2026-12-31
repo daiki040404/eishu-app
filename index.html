@@ -433,10 +433,10 @@ header #shiftBtn.active{background:#c62828; border-color:#c62828; color:#fff}
       </div>
       <!-- 今日のイベント（営収とは別レイヤ） -->
       <div class="filters" id="evFilters">
-        <div class="grp">
-          <label class="small"><input type="checkbox" id="evOn"> 🎪 今日のイベント</label>
-          <input type="date" id="evDate" style="padding:4px 6px">
-          <button class="icon-btn" id="evToday" style="padding:3px 8px">今日</button>
+        <div class="grp" style="flex-wrap:wrap">
+          <label class="small"><input type="checkbox" id="evOn"> 🎪 イベント</label>
+          <input type="date" id="evDate" aria-label="イベントを表示する日（始まり）" style="padding:4px 6px"><span class="muted small">〜</span><input type="date" id="evDateTo" aria-label="イベントを表示する日（終わり）" style="padding:4px 6px">
+          <button class="icon-btn" id="evToday" style="padding:3px 8px">今日</button><button class="icon-btn" id="evNext" aria-pressed="false" style="padding:3px 8px">翌日まで</button>
         </div>
         <div class="grp" style="display:none">
           <label class="small"><input type="checkbox" id="evTimeOn"> ⏰ 時刻で絞る</label>
@@ -459,7 +459,7 @@ header #shiftBtn.active{background:#c62828; border-color:#c62828; color:#fff}
 
     <!-- イベント登録 -->
     <div class="card">
-      <h2>🎪 今日のイベント <span class="sub" id="evCount"></span></h2>
+      <h2>🎪 イベント <span class="sub" id="evCount"></span></h2>
       <details id="evPaste">
         <summary class="small muted" style="cursor:pointer">JSONを貼り付けて取り込む</summary>
         <p class="small muted" style="margin:8px 0 4px">イベント情報＋場所（住所か座標）をJSONで貼って「取り込む」。座標は住所から自動取得。</p>
@@ -2105,16 +2105,24 @@ function evMoment(){
 function evNowRel(ev){ const mo=evMoment(); return dayDiff(mo.date, ev.date)*1440 + mo.min; }
 function evActive(ev){ const t=evNowRel(ev); return evWindows(ev).filter(w=> t>=w.from && t<=w.to); }
 
+/* 表示する日。終わりが空（または始まりと同じ・前）なら1日だけ */
+function evRange(){ const a=document.getElementById('evDate').value||todayStr(), b=document.getElementById('evDateTo').value; return b&&b>a?[a,b]:[a,a]; }
+const evAdd=(d,n)=>{ const t=new Date(d+'T12:00:00'); t.setDate(t.getDate()+n); return t.getFullYear()+'-'+pad2(t.getMonth()+1)+'-'+pad2(t.getDate()); };
+const evMD=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}(${wdayOf(d)})`, evRangeTxt=()=>{ const [a,b]=evRange(); return a===b?a:evMD(a)+'〜'+evMD(b); };
+/* 始まりの日を変えたら、期間の長さはそのままずらす */
+let evSpan=0;
+function evSetDate(d,span){ if(span!=null) evSpan=span; document.getElementById('evDate').value=d; document.getElementById('evDateTo').value=evSpan>0?evAdd(d,evSpan):''; evSpanUI(); }
+function evSpanUI(){ const b=document.getElementById('evNext'), on=evSpan===1; b.classList.toggle('active',on); b.style.borderColor=on?'var(--accent)':''; b.style.color=on?'var(--accent)':''; b.setAttribute('aria-pressed',on); try{ localStorage.setItem('taxi_ev_next',on?'1':''); }catch(e){} }
 /* --- 表示対象のイベント --- */
 function shownEvents(){
   const timeOn=document.getElementById('evTimeOn').checked;
-  const d=document.getElementById('evDate').value || todayStr();
+  const [d,d2]=evRange();
   let list=EVENTS.filter(e=>!e.hide);
   if(timeOn){
     // 日付は前後1日まで見て、いまの時刻に該当するものだけ（深夜の退場needsも拾える）
     return list.filter(e=> Math.abs(dayDiff(e.date, evMoment().date))<=1 && evActive(e).length);
   }
-  return list.filter(e=> e.date===d);
+  return list.filter(e=> e.date>=d && e.date<=d2);
 }
 const EV_COLOR={prep:'--s4', in:'--s3', out:'--s2'};
 function evColor(ev){ const a=evActive(ev); return cv(a.length? (EV_COLOR[a[0].kind]||'--s5') : '--s7'); }
@@ -2169,24 +2177,26 @@ function renderEvents(){
   if(evLayer){ map.removeLayer(evLayer); evLayer=null; }
   if(!document.getElementById('evOn').checked){ const el=document.getElementById('evLegend'); if(el) el.innerHTML=''; updateColorLegend(); return; }
   evLayer=L.layerGroup().addTo(map);
-  let any=false;
-  shownEvents().forEach(ev=>{
-    if(ev.lat==null||ev.lng==null) return;
+  let any=false; const spot=new Map(), multi=evRange()[0]!==evRange()[1]||document.getElementById('evTimeOn').checked;      // 同じ会場のものは1つの丸にまとめる
+  shownEvents().filter(ev=>ev.lat!=null&&ev.lng!=null).sort((a,b)=>(a.date+(a.start||'').padStart(5,'0'))<(b.date+(b.start||'').padStart(5,'0'))?-1:1).forEach(ev=>{ const k=(+ev.lat).toFixed(4)+','+(+ev.lng).toFixed(4); if(!spot.has(k)) spot.set(k,[]); spot.get(k).push(ev); });
+  spot.forEach(evs=>{
     any=true;
-    const act=evActive(ev);
-    const fill=evScaleColor(ev);                 // 規模（人数）＝塗り色
-    const r = 9 + Math.min(ev.cap||0, 50000)/50000*7;
-    const wins=evWindows(ev).map(w=>{
-      const hit=act.some(a=>a.label===w.label);
-      return `${hit?'<b>▶ ':''}${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}${hit?'</b>':''}`;
-    }).join('<br>');
-    L.circleMarker([ev.lat,ev.lng],{radius:r, color: act.length?'#ffffff':'#00000055', fillColor:fill, fillOpacity:.8, weight: act.length?3:1})  // 今の時間帯に該当＝白い太枠
-      .bindTooltip(ev.name, {permanent:true, direction:'top', className:'ev-tip', offset:[0,-6]})
-      .bindPopup(`<b>🎪 ${esc(ev.name)}</b><br>${esc(ev.venue||ev.address)}`+
+    const top=evs.slice().sort((a,b)=>(b.cap||0)-(a.cap||0))[0], hot=evs.some(ev=>evActive(ev).length), hotEv=evs.find(ev=>ev.taxiHot), nm=ev=>(multi?evMD(ev.date)+' ':'')+esc(ev.name);
+    const fill=evScaleColor(hotEv||top);   // 規模（人数）＝塗り色
+    const r = 9 + Math.min(top.cap||0, 50000)/50000*7;
+    const body=evs.map(ev=>{ const act=evActive(ev);
+      const wins=evWindows(ev).map(w=>{
+        const hit=act.some(a=>a.label===w.label);
+        return `${hit?'<b>▶ ':''}${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}${hit?'</b>':''}`;
+      }).join('<br>');
+      return `<b>🎪 ${nm(ev)}</b><br>${esc(ev.venue||ev.address)}`+
         `<br>${ev.open?'開場 '+ev.open+' / ':''}${ev.start?'開始 '+ev.start:''}${ev.end?' / 終了 '+ev.end:''}`+
         (ev.cap?`<br>動員 ${ev.cap.toLocaleString('ja-JP')}人`:'')+(ev.taxiHot?'<br>🚕 タクシー客多めの想定':'')+
         `<hr style="border:none;border-top:1px solid #8884;margin:5px 0">${wins}`+
-        (ev.note?`<br><i>${esc(ev.note)}</i>`:''))
+        (ev.note?`<br><i>${esc(ev.note)}</i>`:''); }).join('<hr style="border:none;border-top:2px solid #888;margin:9px 0">');
+    L.circleMarker([evs[0].lat,evs[0].lng],{radius:r, color: hot?'#ffffff':'#00000055', fillColor:fill, fillOpacity:.8, weight: hot?3:1})  // 今の時間帯に該当＝白い太枠
+      .bindTooltip(evs.slice(0,3).map(nm).join('<br>')+(evs.length>3?`<br>ほか${evs.length-3}件`:''), {permanent:true, direction:'top', className:'ev-tip', offset:[0,-6]})
+      .bindPopup(body,{maxHeight:260})
       .addTo(evLayer);
   });
   const el=document.getElementById('evLegend'); if(el) el.innerHTML = any? evScaleLegendHTML() : '';
@@ -2198,7 +2208,7 @@ function updateEvLabel(){
   const mo=evMoment();
   const n=shownEvents().length;
   lab.textContent = document.getElementById('evOn').checked
-    ? (timeOn? `${mo.date} ${m2hm(mo.min)} 時点で該当 ${n}件` : `${document.getElementById('evDate').value||todayStr()} のイベント ${n}件`)
+    ? (timeOn? `${mo.date} ${m2hm(mo.min)} 時点で該当 ${n}件` : `${evRangeTxt()} のイベント ${n}件`)
     : '';
 }
 /* --- 一覧 --- */
@@ -2209,28 +2219,28 @@ function renderEvDates(box){
   box.innerHTML='<p class="small muted" style="margin:6px 0">見たい日を選ぶ</p>'+dates.slice(0,evDatesMax).map(dt=>
     `<button class="icon-btn evjump" data-d="${dt}" style="padding:6px 10px;margin:3px${dt===cur?';border-color:var(--accent)':''}">${dt===todayStr()?'今日 ':''}${dt.slice(5)}(${wdayOf(dt)}) ${cnt[dt]}件</button>`).join('')+
     (dates.length>evDatesMax?'<div><button class="icon-btn" id="evMore" style="margin:6px 3px">もっと前の日を見る</button></div>':'');
-  box.querySelectorAll('.evjump').forEach(b=>b.onclick=()=>{ document.getElementById('evDate').value=b.dataset.d; document.getElementById('evTimeOn').checked=false; evDatesOn=false; evChanged(); });
+  box.querySelectorAll('.evjump').forEach(b=>b.onclick=()=>{ evSetDate(b.dataset.d); document.getElementById('evTimeOn').checked=false; evDatesOn=false; evChanged(); });
   const m=document.getElementById('evMore'); if(m) m.onclick=()=>{ evDatesMax+=60; renderEvDates(box); };
 }
 function renderEvList(){
   const box=document.getElementById('evList'); if(!box) return;
   document.getElementById('evCount').textContent = `登録 ${EVENTS.length}件`;
   if(evDatesOn && EVENTS.length){ renderEvDates(box); return; }
-  const d=document.getElementById('evDate').value || todayStr();
+  const [d,d2]=evRange();
   const timeOn=document.getElementById('evTimeOn').checked;
-  const list=EVENTS.filter(e=> timeOn? Math.abs(dayDiff(e.date,evMoment().date))<=1 : e.date===d)
+  const list=EVENTS.filter(e=> timeOn? Math.abs(dayDiff(e.date,evMoment().date))<=1 : e.date>=d&&e.date<=d2)
                    .sort((a,b)=> (a.date+(a.start||'')) < (b.date+(b.start||''))? -1:1);
   if(!list.length){
     // 「消えた」と勘違いしないように、登録がある日の一覧を出す
     if(!EVENTS.length){ box.innerHTML='<p class="muted small" style="margin:6px 0">この日のイベントは無い。上のJSON貼り付けから追加。</p>'; return; }
-    renderEvDates(box); box.insertAdjacentHTML('afterbegin',`<p class="muted small" style="margin:6px 0">${timeOn?'今の時間帯':d}のイベントは無い。</p>`);
+    renderEvDates(box); box.insertAdjacentHTML('afterbegin',`<p class="muted small" style="margin:6px 0">${timeOn?'今の時間帯':evRangeTxt()}のイベントは無い。</p>`);
     return;
   }
   box.innerHTML='<button class="icon-btn" id="evBack" style="margin:0 0 8px">← 一覧に戻る</button><div class="ev-grid head"><span>地図に<br>表示</span><span></span><span></span></div>'+list.map((ev,i)=>{
     const act=evActive(ev);
     const badge = act.map(a=>`<span class="ev-badge on ${a.kind}">いま${esc(a.label)}</span>`).join(' ');
     const wins=evWindows(ev).map(w=>`${esc(w.label)} ${m2hm(w.from)}〜${m2hm(w.to)}`).join('<br>');
-    return `<div class="ev-grid">
+    return (d!==d2&&(!i||list[i-1].date!==ev.date)?`<h3 style="margin:14px 0 2px;font-size:14px">${evMD(ev.date)}${ev.date===todayStr()?' 今日':''}</h3>`:'')+`<div class="ev-grid">
       <label class="c"><input type="checkbox" class="evshow" data-id="${esc(ev.id)}" aria-label="${esc(ev.name)}を地図に表示" ${ev.hide?'':'checked'}></label>
       <div class="b"><b>${esc(ev.name)}</b> ${badge}<div class="small muted">${ev.date.slice(5).replace('-','/')} ${esc(ev.venue||ev.address)}${ev.lat==null?' <span class="pill">座標なし</span>':''}</div>
         <div class="ev-win">${wins||'<span class="muted">時間の指定なし</span>'}</div>${ev.note?`<div class="small" style="white-space:pre-line">📝 ${esc(ev.note)}</div>`:''}</div>
@@ -2294,27 +2304,29 @@ function evChanged(){ if(mapMode==='day') bgRenderMap(); else renderEvents(); }
 /* --- 配線 --- */
 function evWire(){
   const dsel=document.getElementById('evDate'), tsel=document.getElementById('evTime');
-  dsel.value=todayStr(); tsel.value=m2hm(nowMin());
+  evSetDate(todayStr(), localStorage.getItem('taxi_ev_next')?1:0); tsel.value=m2hm(nowMin());
   document.getElementById('evOn').onchange=evChanged;
   document.getElementById('evTimeOn').onchange=evChanged;
-  dsel.onchange=()=>{ evDatesOn=false; evChanged(); };
+  dsel.onchange=()=>{ evSetDate(dsel.value||todayStr()); evDatesOn=false; evChanged(); };
+  document.getElementById('evDateTo').onchange=e=>{ const a=dsel.value||todayStr(), b=e.target.value; if(b&&b<a) evSetDate(b,dayDiff(a,b)); else evSetDate(a,b?dayDiff(b,a):0); evDatesOn=false; evChanged(); };   // 終わりが前の日なら入れ替える
+  document.getElementById('evNext').onclick=()=>{ evSetDate(dsel.value||todayStr(), evSpan===1?0:1); document.getElementById('evOn').checked=true; evDatesOn=false; evChanged(); };
   tsel.onchange=()=>{ evTimeMode='fix';
     document.querySelectorAll('#evTimeMode button').forEach(b=>b.classList.toggle('active', b.dataset.t==='fix'));
     document.getElementById('evTimeOn').checked=true; evChanged(); };
-  document.getElementById('evToday').onclick=()=>{ dsel.value=todayStr(); evDatesOn=false; evChanged(); };
+  document.getElementById('evToday').onclick=()=>{ evSetDate(todayStr(), evSpan===1?1:0); evDatesOn=false; evChanged(); };
   segWire('evTimeMode','t',v=>{ evTimeMode=v; if(v==='now') tsel.value=m2hm(nowMin()); evChanged(); });
   document.getElementById('evImport').onclick=async()=>{
     const fb=document.getElementById('evDate').value||todayStr();
     const n=await importEventsText(document.getElementById('evBox').value, fb);
     if(n>=0){ document.getElementById('evBox').value='';
-      const d=(EVENTS[EVENTS.length-1]||{}).date; if(d) document.getElementById('evDate').value=d;
+      const d=(EVENTS[EVENTS.length-1]||{}).date; if(d) evSetDate(d);
       renderPastEvents(); }
   };
   document.getElementById('evCopy').onclick=()=>{
-    const d=document.getElementById('evDate').value||todayStr();
-    const mine=EVENTS.filter(e=>e.date===d);
+    const [d,d2]=evRange();
+    const mine=EVENTS.filter(e=>e.date>=d&&e.date<=d2);
     const out=JSON.stringify({date:d, events:(mine.length?mine:EVENTS)},null,2);
-    navigator.clipboard.writeText(out).then(()=>alert((mine.length?d+' の':'全部の')+'イベントJSONをコピーした'),
+    navigator.clipboard.writeText(out).then(()=>alert((mine.length?evRangeTxt()+' の':'全部の')+'イベントJSONをコピーした'),
       ()=>{ document.getElementById('evBox').value=out; alert('コピーできなかったので貼り付け欄に出した'); });
   };
   document.getElementById('evRegc').onclick=()=>geocodeEvents(true);
