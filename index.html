@@ -1445,6 +1445,42 @@ function openRide(date, idx, back){
 /* ---------- 1日の流れを文章でコピー・共有 ---------- */
 const areaOf=(a,full)=>{ let x=shortAddr(a||''); if(full) return x||'場所なし'; const m=x.normalize('NFKC').match(/^(.*?\d+丁目)/); return (m?m[1]:x.replace(/[-−‐ー]?[0-9０-９][0-9０-９\-−‐ー番地号の]*$/,''))||'場所なし'; };
 /* 経路をGoogleマップで開けるリンク。番地を出さない設定のときは、乗降地の位置も100mほどぼかす */
+/* ---------- 通った道の名前。OpenStreetMapから約5km四方ごとに取って端末に残す（送るのは四角の範囲だけ。走った線は送らない） ---------- */
+const RD=new Map(), RDT=20, rdKey=(a,b)=>a+','+b, rdOf=p=>rdKey(Math.floor(p.lat*RDT),Math.floor(p.lng*RDT)); let rdFail=0, rdIdx=null;
+async function rdFetch(keys){ let err; const q='[out:json][timeout:50];('+keys.map(k=>{ const [a,b]=k.split(',').map(Number); return `way[highway~"^(motorway|trunk|primary|secondary|tertiary)$"][name](${(a/RDT).toFixed(3)},${(b/RDT).toFixed(3)},${((a+1)/RDT).toFixed(3)},${((b+1)/RDT).toFixed(3)});`; }).join('')+');out tags geom qt;';
+  for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){ const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),60000);
+    try{ const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal}); if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json(); if(j.remark&&/error|timed out/i.test(j.remark)) throw new Error(j.remark); const out={}; keys.forEach(k=>out[k]=[]);
+      (j.elements||[]).forEach(w=>{ const g=(w.geometry||[]).filter(Boolean), n=String(w.tags&&w.tags.name||'').normalize('NFKC').split(';')[0].trim(); if(w.type!=='way'||!n||g.length<2) return;
+        const la=g.map(x=>x.lat), lo=g.map(x=>x.lon), v=[n,w.tags.highway==='motorway'?1:0,g.flatMap(x=>[+x.lat.toFixed(5),+x.lon.toFixed(5)])], a0=Math.min(...la)*RDT, a1=Math.max(...la)*RDT, b0=Math.min(...lo)*RDT, b1=Math.max(...lo)*RDT;
+        keys.forEach(k=>{ const [a,b]=k.split(',').map(Number); if(a1>=a&&a0<=a+1&&b1>=b&&b0<=b+1) out[k].push(v); }); });
+      return out; }catch(e){ err=e; }finally{ clearTimeout(tm); } }
+  throw err; }
+/* その日に走った範囲の道をそろえる。全部そろえば true */
+async function rdLoad(P){ const need=[...new Set(P.map(rdOf))].filter(k=>!RD.has(k)), miss=[];
+  for(const k of need){ let v=null; try{ v=await hwDb('readonly',st=>st.get('rd:'+k)); }catch(e){} if(v&&Date.now()-v.at<180*86400000){ RD.set(k,v.w); rdIdx=null; } else miss.push(k); }
+  if(miss.length&&Date.now()-rdFail<20000) return false;
+  for(let i=0;i<miss.length;i+=6){ let o; try{ o=await rdFetch(miss.slice(i,i+6)); }catch(e){ rdFail=Date.now(); console.warn('道の名前',e); return false; }
+    for(const k in o){ RD.set(k,o[k]); rdIdx=null; hwDb('readwrite',st=>st.put({at:Date.now(),w:o[k]},'rd:'+k)).catch(()=>{}); } }
+  return true; }
+const RDC=400;                                       // 近くの道を探すための約250mのマス
+function rdIndex(){ if(rdIdx) return rdIdx; const m=new Map(), seen=new Set();
+  RD.forEach(ws=>ws.forEach(([n,mw,g])=>{ const id=n+g[0]+','+g[1]+','+g[g.length-2]+','+g[g.length-1]; if(seen.has(id)) return; seen.add(id);
+    for(let i=2;i<g.length;i+=2){ const y1=g[i-2],x1=g[i-1],y2=g[i],x2=g[i+1], sg=[n,mw,y1,x1,y2,x2], A=Math.floor(Math.min(y1,y2)*RDC),B=Math.floor(Math.max(y1,y2)*RDC),C=Math.floor(Math.min(x1,x2)*RDC),D=Math.floor(Math.max(x1,x2)*RDC);
+      for(let a=A;a<=B;a++) for(let b=C;b<=D;b++){ const k=a+','+b; if(!m.has(k)) m.set(k,[]); m.get(k).push(sg); } } }));
+  return rdIdx=m; }
+/* 線を25mごとに見て、向きが同じでいちばん近い道を選ぶ。高速は、本人が入れた時間の中か、近くに下の道が無いときだけ */
+function roadsOf(P,hw){ if(P.length<2||!RD.size) return []; const idx=rdIndex(), runs=[]; let prev='', total=0;
+  const add=(n,d)=>{ total+=d; const l=runs[runs.length-1]; if(l&&l.n===n) l.d+=d; else runs.push({n,d}); };
+  for(let i=1,rest=0;i<P.length;i++){ const a=P[i-1], b=P[i]; if(b.b){ rest=0; continue; } const dx=(b.lng-a.lng)*HKX, dy=(b.lat-a.lat)*HKY, L=Math.hypot(dx,dy); if(L<1) continue;
+    for(let q=25-rest;q<=L;q+=25){ const f=q/L, la=a.lat+(b.lat-a.lat)*f, lo=a.lng+(b.lng-a.lng)*f, t=a.t+(b.t-a.t)*f, inH=(hw||[]).some(h=>h.s!=null&&h.e!=null&&t>=h.s&&t<=h.e), ca=Math.floor(la*RDC), cb=Math.floor(lo*RDC); let best=null;
+      for(let u=-1;u<2;u++) for(let v=-1;v<2;v++) for(const g of idx.get((ca+u)+','+(cb+v))||[]){ const ax=(g[3]-lo)*HKX, ay=(g[2]-la)*HKY, ex=(g[5]-g[3])*HKX, ey=(g[4]-g[2])*HKY, l=Math.hypot(ex,ey); if(l<.5) continue;
+        if(Math.abs(ex*dx+ey*dy)<.82*l*L) continue; const w=Math.max(0,Math.min(1,-(ax*ex+ay*ey)/(l*l))), d=Math.hypot(ax+ex*w,ay+ey*w); if(d>32) continue;
+        const c=d+(g[1]&&!inH?35:0)+(!g[1]&&inH?35:0)-(g[0]===prev?10:0); if(!best||c<best.c) best={c,n:g[0]}; }
+      const n=best?best.n:''; if(n) prev=n; add(n,25); }
+    rest=(rest+L)%25; }
+  let min=total<2000?120:250, out; do{ out=[]; runs.forEach(r=>{ if(!r.n) return; const l=out[out.length-1]; if(l&&l.n===r.n) l.d+=r.d; else if(r.d>=min) out.push({n:r.n,d:r.d}); }); min*=1.5; }while(out.length>12);
+  return out.map(r=>r.n); }
 function routeLink(P,full){ if(P.length<3) return ''; const v=simplifyPts(P.map(p=>({lat:p.lat,lng:p.lng,t:p.t})),9), n=v.length-1;
   return 'https://www.google.com/maps/dir/'+v.map((p,i)=>{ const d=!full&&(i===0||i===n)?3:5; return p.lat.toFixed(d)+','+p.lng.toFixed(d); }).join('/'); }
 function dayText(date,o){
@@ -1453,21 +1489,24 @@ function dayText(date,o){
   L.push(`■ ${date.slice(5).replace('-','/')}(${wdayOf(date)}) の営業${day.weather?' '+day.weather:''}`);
   if(hhmmOK(day.shukko)||hhmmOK(day.kiko)) L.push(`${hm5(day.shukko)||'？'} 出庫 〜 ${hm5(day.kiko)||'？'} 帰庫`);
   const a=[]; if(o.fare&&+day.uriage) a.push('営収 '+fmtYen(+day.uriage)); a.push((+day.kaisu||(day.rides||[]).length)+'回'+(ku.length?`（うち空転${ku.length}回）`:'')); if(+day.jissha&&+day.soukou) a.push(`実車${day.jissha}km / 走行${day.soukou}km（${Math.round(day.jissha/day.soukou*100)}%）`); L.push(a.join('・')); if(day.note) L.push('メモ：'+day.note);
+  const via=(p,hw)=>{ const v=o.road?roadsOf(p,hw):[]; return v.length?'　通った道：'+v.join(' → '):''; }, HWS=M.hw.concat(...M.R.map(x=>x.hw));
   R.forEach(({n,r,x})=>{ const s=x?x.s:toEp(day,r.on), e=x?x.e:toEp(day,r.off), p=cut(s,e), km=p.length>2?trackKm(p):0, t=[`${hm5(r.on)||'？'}〜${hhmmOK(r.off)?hm5(r.off):e!=null?'推定'+tHM(e):'？'} 【${n}】${areaOf(r.from,o.full)} → ${areaOf(r.to,o.full)}（${r.type||'乗車'}${yen(r.fare)}${km>=.1?'・'+km.toFixed(1)+'km':''}${s!=null&&e!=null&&e>s?'・'+durTxt(e-s):''}）`];
-    (x?x.hw:[]).forEach(h=>t.push(`　高速：${h.in||'？'} → ${h.out||'？'}`)); if(r.memo&&!/^空転$/.test(r.memo)) t.push('　メモ：'+r.memo); if(o.route){ const u=routeLink(p,o.full); if(u) t.push('　経路：'+u); } rows.push({s,e,ride:true,t}); });
+    (x?x.hw:[]).forEach(h=>t.push(`　高速：${h.in||'？'} → ${h.out||'？'}`)); if(r.memo&&!/^空転$/.test(r.memo)) t.push('　メモ：'+r.memo); const w=via(p,HWS); if(w) t.push(w); if(o.route){ const u=routeLink(p,o.full); if(u) t.push('　経路：'+u); } rows.push({s,e,ride:true,t}); });
   ku.forEach(r=>rows.push({s:toEp(day,r.on),e:toEp(day,r.on),t:[`${hm5(r.on)||'時刻なし'} 空転 ${areaOf(r.from,o.full)}（${r.type||'乗車'}${yen(r.fare)}）`]}));
-  M.rest.forEach(x=>rows.push({s:x.s,e:x.e,t:[`${tHM(x.s)}〜${tHM(x.e)} 休憩 ${durTxt(x.e-x.s)}`]})); M.kaiso.forEach(x=>rows.push({s:x.s,e:x.e,t:[`${tHM(x.s)}〜${tHM(x.e)} 回送 ${durTxt(x.e-x.s)}`]}));
-  if(M.kiko){ const p=cut(M.kiko.s,M.kiko.e), t=[`${tHM(M.kiko.s)}〜${tHM(M.kiko.e)} 帰庫ルート ${trackKm(p).toFixed(1)}km`]; if(o.route&&o.full){ const u=routeLink(p,true); if(u) t.push('　経路：'+u); } rows.push({s:M.kiko.s,e:M.kiko.e,t}); }
+  M.rest.forEach(x=>rows.push({s:x.s,e:x.e,t:[`${tHM(x.s)}〜${tHM(x.e)} 休憩 ${durTxt(x.e-x.s)}`]})); M.kaiso.forEach(x=>{ const w=via(cut(x.s,x.e),HWS); rows.push({s:x.s,e:x.e,t:[`${tHM(x.s)}〜${tHM(x.e)} 回送 ${durTxt(x.e-x.s)}`].concat(w||[])}); });
+  if(M.kiko){ const p=cut(M.kiko.s,M.kiko.e), t=[`${tHM(M.kiko.s)}〜${tHM(M.kiko.e)} 帰庫ルート ${trackKm(p).toFixed(1)}km`], w=via(p,HWS); if(w) t.push(w); if(o.route&&o.full){ const u=routeLink(p,true); if(u) t.push('　経路：'+u); } rows.push({s:M.kiko.s,e:M.kiko.e,t}); }
   M.hw.filter(h=>h.i==null&&!M.R.some(x=>x.hw.includes(h))).forEach(h=>rows.push({s:h.s,e:h.e,t:[`${h.s!=null?tHM(h.s)+' ':''}高速：${h.in||'？'} → ${h.out||'？'}`]}));
   rows.sort((p,q)=>(p.s==null?9e15:p.s)-(q.s==null?9e15:q.s)); L.push('','【流れ】'); let last=null;
-  rows.forEach(x=>{ if(last!=null&&x.s!=null&&x.s-last>=600000) L.push(`　（お客さんなし ${durTxt(x.s-last)}）`); L.push(...x.t); if(x.e!=null) last=Math.max(last||0,x.e); else if(x.s!=null) last=x.s; });
+  rows.forEach(x=>{ if(last!=null&&x.s!=null&&x.s-last>=600000){ L.push(`　（お客さんなし ${durTxt(x.s-last)}）`); const w=via(cut(last,x.s),HWS); if(w) L.push(w); } L.push(...x.t); if(x.e!=null) last=Math.max(last||0,x.e); else if(x.s!=null) last=x.s; });
   return L.join('\n'); }
 function openDayCopy(date){
-  if(!DB.some(x=>x.date===date)){ alert('この日の営業データがまだ無い'); return; } const o=Object.assign({fare:true,full:false,route:true},load('taxi_copy_opt',{})), hasT=!!dayTrack(date);
-  const e=openSheet(`<h2>${date.slice(5).replace('-','/')}(${wdayOf(date)}) をコピー</h2>${[['fare','料金を入れる'],['full','番地まで入れる'],['route','経路のリンク（Googleマップ）']].map(([k,l])=>`<label class="tr" style="font-size:14px"><input type="checkbox" class="cO" data-k="${k}" style="min-height:0;width:20px;height:20px" ${o[k]?'checked':''} ${k==='route'&&!hasT?'disabled':''}> ${l}</label>`).join('')}
+  if(!DB.some(x=>x.date===date)){ alert('この日の営業データがまだ無い'); return; } const o=Object.assign({fare:true,full:false,road:true,route:true},load('taxi_copy_opt',{})), hasT=!!dayTrack(date);
+  const e=openSheet(`<h2>${date.slice(5).replace('-','/')}(${wdayOf(date)}) をコピー</h2>${[['fare','料金を入れる'],['full','番地まで入れる'],['road','通った道の名前を入れる'],['route','経路のリンク（Googleマップ）']].map(([k,l])=>`<label class="tr" style="font-size:14px"><input type="checkbox" class="cO" data-k="${k}" style="min-height:0;width:20px;height:20px" ${o[k]?'checked':''} ${(k==='route'||k==='road')&&!hasT?'disabled':''}> ${l}</label>`).join('')}
     <label class="f">コピーする内容（ここで直せます）<textarea id="cT" style="min-height:260px;font-size:13px"></textarea></label><div class="msg" id="cM" role="status" style="color:var(--ink2)"></div>
-    <button class="wide main" id="cC">コピー</button>${navigator.share?'<button class="wide" id="cS">共有（LINEなど）</button>':''}<button class="wide" id="cX">閉じる</button>`), q=i=>e.querySelector('#'+i), fill=()=>{ q('cT').value=dayText(date,o); };
-  fill(); e.querySelectorAll('.cO').forEach(b=>b.onchange=()=>{ o[b.dataset.k]=b.checked; try{ localStorage.setItem('taxi_copy_opt',JSON.stringify(o)); }catch(_){} fill(); }); q('cX').onclick=closeSheet;
+    <button class="wide main" id="cC">コピー</button>${navigator.share?'<button class="wide" id="cS">共有（LINEなど）</button>':''}<button class="wide" id="cX">閉じる</button>`), q=i=>e.querySelector('#'+i), fill=()=>{ q('cT').value=auto=dayText(date,o); }; let auto='', busy=false;
+  const roads=async()=>{ if(!o.road||!hasT||busy) return; busy=true; q('cM').textContent='通った道を調べています…（初めての場所は少し時間がかかります）'; const ok=await rdLoad(dayTrack(date).points||[]).catch(()=>false); busy=false; if(!e.isConnected) return;
+    if(!o.road){ q('cM').textContent=''; return; } if(q('cT').value===auto) fill(); q('cM').textContent=ok?(/通った道：/.test(auto)?'通った道を入れました（道の名前：© OpenStreetMap）':''):'通った道の名前を一部取れなかった。電波のよい所で、もう一度開いてください'; };
+  fill(); roads(); e.querySelectorAll('.cO').forEach(b=>b.onchange=()=>{ o[b.dataset.k]=b.checked; try{ localStorage.setItem('taxi_copy_opt',JSON.stringify(o)); }catch(_){} fill(); if(b.dataset.k==='road'){ if(o.road) roads(); else if(!busy) q('cM').textContent=''; } }); q('cX').onclick=closeSheet;
   q('cC').onclick=async()=>{ let ok=false; try{ await navigator.clipboard.writeText(q('cT').value); ok=true; }catch(_){ q('cT').focus(); q('cT').select(); try{ ok=document.execCommand('copy'); }catch(_){} } q('cM').textContent=ok?'コピーしました':'コピーできなかった。文章を長押しして、すべて選択してコピーしてください'; };
   if(q('cS')) q('cS').onclick=()=>navigator.share({text:q('cT').value}).catch(()=>{}); }
 
